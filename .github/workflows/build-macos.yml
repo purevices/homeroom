@@ -1,0 +1,136 @@
+name: Build macOS installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Marketing version
+        required: true
+        default: 1.0.0
+      arch:
+        description: Architecture
+        required: true
+        type: choice
+        options:
+          - universal
+          - arm64
+          - x86_64
+        default: universal
+  push:
+    tags:
+      - "mac-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dashboard dependencies
+        working-directory: Homeroom
+        run: bun install --frozen-lockfile
+
+      - name: Stage private meeting links
+        id: links
+        shell: bash
+        env:
+          MEETING_LINKS_JSON: ${{ secrets.MEETING_LINKS_JSON }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [[ -n "${MEETING_LINKS_JSON:-}" ]]; then
+            printf '%s' "$MEETING_LINKS_JSON" > dist/meeting-links.local.json
+            echo "include=1" >> "$GITHUB_OUTPUT"
+            echo "Bundled private meeting links."
+          else
+            echo "include=0" >> "$GITHUB_OUTPUT"
+            echo "No MEETING_LINKS_JSON secret; building without seed links."
+          fi
+
+      - name: Resolve build inputs
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          arch="${{ inputs.arch }}"
+          if [[ -z "$version" ]]; then
+            if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+              version="${GITHUB_REF_NAME#mac-v}"
+            else
+              version="1.0.0"
+            fi
+          fi
+          [[ -n "$arch" ]] || arch="universal"
+          {
+            echo "version=$version"
+            echo "arch=$arch"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build automatic DMG
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCH: ${{ steps.meta.outputs.arch }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          args=(--version "$VERSION" --build-number "$BUILD_NUMBER" --arch "$ARCH")
+          if [[ "${{ steps.links.outputs.include }}" == "1" ]]; then
+            args+=(--include-meeting-links)
+          fi
+          bash mac/scripts/build-macos.sh "${args[@]}"
+
+      - name: Build manual DMG
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCH: ${{ steps.meta.outputs.arch }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          args=(--manual --skip-dashboard --version "$VERSION" --build-number "$BUILD_NUMBER" --arch "$ARCH")
+          if [[ "${{ steps.links.outputs.include }}" == "1" ]]; then
+            args+=(--include-meeting-links)
+          fi
+          bash mac/scripts/build-macos.sh "${args[@]}"
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: homeroom-macos-${{ steps.meta.outputs.version }}
+          path: |
+            dist/releases/**/*.dmg
+            dist/releases/**/*.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Homeroom ${{ steps.meta.outputs.version }} for macOS
+          body: |
+            Homeroom for macOS, automatic and manual editions (universal build unless
+            another architecture was selected when the workflow was started).
+
+            These builds are not signed or notarized. After dragging Homeroom to
+            Applications, Control-click it and choose **Open** the first time, or allow
+            it under **System Settings > Privacy & Security**.
+
+            See the README in the repository for setup, Start at login, and the
+            differences between the automatic menu-bar edition and the manual edition.
+          files: |
+            dist/releases/**/*.dmg
+            dist/releases/**/*.sha256
+          fail_on_unmatched_files: true

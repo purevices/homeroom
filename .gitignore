@@ -1,0 +1,12 @@
+dist/
+mac/.build/
+mac/.swiftpm/
+
+# Local-only snapshots and agent tooling
+DelRosario/
+.agents/
+.codex/
+.opencode/
+skills-lock.json
+gh-auth.log
+gh-auth.err
