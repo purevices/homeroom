@@ -61,6 +61,8 @@ $componentRefs = [regex]::Matches($appTree, "<Component Id='([^']+)'") | ForEach
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x64" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Homeroom is already installed." />
     <MediaTemplate EmbedCab="yes" />
+    <Icon Id="Homeroom.ico" SourceFile="$([System.Security.SecurityElement]::Escape((Join-Path $PSScriptRoot 'src/Homeroom.ico')))" />
+    <Property Id="ARPPRODUCTICON" Value="Homeroom.ico" />
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="LocalAppDataFolder">
         $appTree

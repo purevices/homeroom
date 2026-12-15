@@ -16,6 +16,7 @@ namespace Classbell
         private readonly Preferences preferences;
         private readonly System.Windows.Forms.Timer timer;
         private readonly NotifyIcon tray;
+        private string[] chatSamples;
         private readonly ToolStripItem pauseMenu;
         private readonly ToolStripItem statusMenu;
         private readonly ToolStripItem openTeamsMenu;
@@ -295,7 +296,7 @@ namespace Classbell
             var attempt = new CancellationTokenSource();
             chatPost = attempt;
             TeamsMeeting.MeetingWindow target = meetingWindow;
-            string message = preferences.MessageFor(meetingPeriod.Subject);
+            string message = ChatLineFor(meetingPeriod.Subject);
             chatDetail = mode == MeetingChatMode.DraftOnly ? "Preparing a draft" : "Posting to meeting chat";
             RenderStatus();
             CancellationToken token = attempt.Token;
@@ -633,8 +634,69 @@ namespace Classbell
             CancelChatPost();
         }
 
+        private string ChatLineFor(string subject)
+        {
+            if (!preferences.GeneratedMessages) return preferences.MessageFor(subject);
+            string line = MessageGenerator.Next(subject, Schedule.QatarTime(DateTimeOffset.UtcNow), preferences.RecentMessages);
+            preferences.RecentMessages = MessageGenerator.Remember(preferences.RecentMessages, line);
+            if (!TrySave()) Log.Warn("Couldn't save the recent chat lines.");
+            return line;
+        }
+
+        internal void SetMessageStyle(string style)
+        {
+            if (disposed || !settingsAvailable || (style != "Generated" && style != "Custom")) return;
+            string previous = preferences.MessageStyle;
+            preferences.MessageStyle = style;
+            if (!TrySave())
+            {
+                preferences.MessageStyle = previous;
+                settingsError = "Couldn't save your message style.";
+                return;
+            }
+            settingsError = null;
+            Log.Info("Message style changed to " + style + ".");
+        }
+
+        internal void ShuffleSamples()
+        {
+            chatSamples = MessageGenerator.Samples(Schedule.QatarTime(DateTimeOffset.UtcNow), 5);
+        }
+
+        internal void SaveLink(string subject, string url)
+        {
+            if (disposed || !settingsAvailable || subject == null || !Schedule.Subjects.Contains(subject, StringComparer.Ordinal)) return;
+            url = (url ?? "").Trim();
+            if (!TeamsMeeting.Valid(url))
+            {
+                settingsError = "That isn't a Teams meeting link.";
+                return;
+            }
+            var previous = new System.Collections.Generic.Dictionary<string, string>(preferences.Links);
+            preferences.Links[subject] = url;
+            if (!TrySave())
+            {
+                preferences.Links = previous;
+                settingsError = "Couldn't save the " + subject + " link.";
+                return;
+            }
+            settingsError = null;
+            Log.Info("Saved the " + subject + " meeting link.");
+        }
+
+        // Enough of a saved link to recognise it, without showing the whole meeting id.
+        private static string LinkHint(string url)
+        {
+            Uri meeting;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out meeting)) return null;
+            string path = Uri.UnescapeDataString(meeting.AbsolutePath).TrimEnd('/');
+            string tail = new string(path.Where(char.IsLetterOrDigit).ToArray());
+            return meeting.Host + "/…" + (tail.Length > 6 ? tail.Substring(tail.Length - 6) : tail);
+        }
+
         internal object DashboardState()
         {
+            if (chatSamples == null) ShuffleSamples();
             string status = null;
             if (!disposed && phase.HasValue) status = statusMenu.Text;
             return new
@@ -650,6 +712,10 @@ namespace Classbell
                 chatMode = preferences.ChatMode.ToString(),
                 chatMessage = preferences.ChatMessage,
                 subjectMessages = preferences.SubjectMessages,
+                messageStyle = preferences.GeneratedMessages ? "Generated" : "Custom",
+                chatSamples = chatSamples,
+                linkHints = Schedule.Subjects.Where(subject => preferences.LinkFor(subject) != null)
+                    .ToDictionary(subject => subject, subject => LinkHint(preferences.LinkFor(subject))),
                 subjects = Schedule.Subjects,
                 settingsError = settingsError,
                 settingsAvailable = settingsAvailable,

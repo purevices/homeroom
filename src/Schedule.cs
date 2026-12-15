@@ -124,6 +124,10 @@ namespace Classbell
         public bool DraftChatOnly { get; set; }
         public string ChatMessage { get; set; }
         public Dictionary<string,string> SubjectMessages { get; set; }
+        // "Generated" writes a new Taglish line every class; "Custom" uses ChatMessage and SubjectMessages.
+        public string MessageStyle { get; set; }
+        public List<string> RecentMessages { get; set; }
+        internal bool GeneratedMessages { get { return MessageStyle != "Custom"; } }
         internal string MessageFor(string subject)
         {
             string value;
@@ -151,6 +155,8 @@ namespace Classbell
             AutoJoin = true;
             ChatMessage = "present po";
             SubjectMessages = new Dictionary<string,string>();
+            MessageStyle = "Generated";
+            RecentMessages = new List<string>();
             CatchUpMinutes = Schedule.DefaultCatchUpMinutes;
             Links = new Dictionary<string, string>();
             Opened = new List<string>();
@@ -339,6 +345,9 @@ namespace Classbell
         private static void Normalize(Preferences saved)
         {
             saved.SubjectMessages = saved.SubjectMessages ?? new Dictionary<string,string>();
+            if (saved.MessageStyle != "Custom") saved.MessageStyle = "Generated";
+            var recent = (saved.RecentMessages ?? new List<string>()).Where(TeamsMeeting.ValidChatMessage).ToList();
+            saved.RecentMessages = recent.Skip(Math.Max(0, recent.Count - MessageGenerator.RecentLimit)).ToList();
             saved.Links = saved.Links ?? new Dictionary<string, string>();
             saved.Opened = saved.Opened ?? new List<string>();
             saved.ChatAttempts = saved.ChatAttempts ?? new List<string>();

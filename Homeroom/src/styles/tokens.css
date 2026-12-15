@@ -1,0 +1,126 @@
+/* tokens.css: the source of truth for the automatic dashboard. If a value is not here, it does not exist.
+   Homeroom is dark only. Themes swap the accent and the hero tint; everything else stays put.
+   Names match the design kit; CLAUDE.md refers to them. */
+
+:root {
+  /* Color: neutrals */
+  --bg: #000000; /* window behind the panels */
+  --panel: #0e0e0e; /* the main panel; the bars and side panels sit on --bg */
+  --surface: #1f1f1f; /* rows, inputs, cards inside a panel */
+  --surface-hover: #2a2a2a;
+  --surface-active: #333333;
+  --text: #ffffff;
+  --text-dim: #b3b3b3; /* 9.5:1 on --panel */
+  --text-faint: #8a8a8a; /* 5.5:1 on --panel; labels and breaks only */
+  --border: #2a2a2a;
+  --danger: #f3727f;
+  --success: #3be477;
+
+  /* Type: one family, six sizes plus one hero size, two weights */
+  --font: "Inter", system-ui, -apple-system, sans-serif;
+  --text-xs: 13px;
+  --text-sm: 15px;
+  --text-md: 17px;
+  --text-lg: 22px;
+  --text-xl: 28px;
+  --text-2xl: 40px;
+  --text-hero: 56px; /* the Up next title only */
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --leading-tight: 1.1;
+  --leading-body: 1.5;
+  --tracking-tight: -0.02em;
+  --tracking-label: 0.08em;
+
+  /* Spacing: 4 px base */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Radius: controls, cards, and round buttons and chips */
+  --radius-control: 6px;
+  --radius-card: 12px;
+  --radius-pill: 999px;
+
+  /* Shadow: floating elements only. Cards use --border. */
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 420ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layout: the Root-style shell. Top bar, icon rail, class list, main, side panel. */
+  --topbar: 56px;
+  --rail: 64px;
+  --list: 280px;
+  --side: 304px;
+  --touch-min: 44px;
+  --scrim: rgb(0 0 0 / 0.6); /* behind the list and side panel when they float */
+  --live: #f3727f; /* the LIVE badge and the missing-link count; text on it is --bg */
+}
+
+/* Themes. The accent family and hero tint change; Sad Hours also dims the neutrals.
+   Every theme has its own selector so a swatch can preview it inside another theme. */
+:root,
+[data-theme="blue-hour"] {
+  --accent: #6ea8ff; /* the default: the Root-style blue */
+  --accent-hover: #8fbcff;
+  --accent-text: #05101f;
+  --hero-tint: #14233d;
+}
+[data-theme="green-room"] {
+  --accent: #1ed760; /* one accent: primary actions and current selection only */
+  --accent-hover: #3be477;
+  --accent-text: #000000;
+  --hero-tint: #12311f; /* the live hero card fill */
+}
+[data-theme="sad-hours"] {
+  --bg: #050608;
+  --panel: #0d0f13;
+  --surface: #171a20;
+  --surface-hover: #1f232b;
+  --surface-active: #272c35;
+  --border: #1f232b;
+  --text-dim: #a3abb8;
+  --accent: #8fa6c4;
+  --accent-hover: #a9bdd8;
+  --accent-text: #0b0e13;
+  --hero-tint: #1b2433;
+}
+[data-theme="ember"] {
+  --accent: #ff8a4c;
+  --accent-hover: #ffa26f;
+  --accent-text: #1a0d05;
+  --hero-tint: #5c2a12;
+}
+[data-theme="violet"] {
+  --accent: #b9a2ff;
+  --accent-hover: #cbb9ff;
+  --accent-text: #120b24;
+  --hero-tint: #36275e;
+}
+[data-theme="rose"] {
+  --accent: #ff8fa6;
+  --accent-hover: #ffabbd;
+  --accent-text: #24070d;
+  --hero-tint: #5a2131;
+}
+[data-theme="mono"] {
+  --accent: #e8e8e8;
+  --accent-hover: #ffffff;
+  --accent-text: #000000;
+  --hero-tint: #3a3a3a;
+}
+
+/* Focus ring: every interactive element gets this. Never remove it. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

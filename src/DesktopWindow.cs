@@ -193,7 +193,10 @@ namespace Classbell
                     case "setStartup": host.SetStartup(request.Enabled); break;
 #if !NOCHAT
                     case "saveChat": host.SaveChat(request.Mode, request.Value, request.Subject); break;
+                    case "setMessageStyle": host.SetMessageStyle(request.Value); break;
+                    case "shuffleSamples": host.ShuffleSamples(); break;
 #endif
+                    case "saveLink": host.SaveLink(request.Subject, request.Value); break;
                     case "joinClass": host.JoinSubject(request.Value); break;
                     case "practice": host.PracticeLink(request.Value); break;
                 }
@@ -304,28 +307,44 @@ namespace Classbell
                     }
                     const string check = "document.title === 'Homeroom' && " +
                         "document.querySelector('[data-linked-subjects]')?.dataset.linkedSubjects === '9' && " +
-                        "!!document.querySelector('header [aria-label=\"Drag window\"]') && " +
-                        "!!document.querySelector('button[aria-label=\"Auto-join\"]') && " +
-                        "/^oklch\\((?:0?\\.72|72%)\\s+0?\\.17\\s+45\\)$/.test(getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()) && " +
+                        "!!document.querySelector('main > header') && " +
+                        "!!document.querySelector('button[role=switch][aria-label=\"Auto-join\"]') && " +
+                        "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() !== '' && " +
+                        "document.querySelector('nav[aria-label=\"Pages\"]')?.querySelectorAll('button').length >= 3 && " +
                         "[...document.fonts].some(font => font.family === 'Inter' && font.status === 'loaded') && " +
-                        "document.querySelector('footer').getBoundingClientRect().bottom <= innerHeight + 1 && " +
+                        "!!document.getElementById('class-list') && !!document.getElementById('status-panel') && " +
                         "document.documentElement.scrollWidth <= innerWidth + 1 && " +
-                        "document.querySelector('header [aria-label=\"Window controls\"]')?.children.length === 2";
+                        "document.querySelector('[aria-label=\"Window controls\"]')?.children.length === 2";
+                    const string fits = "document.querySelectorAll('main ul[aria-label$=\" classes\"] > li').length >= 5 && " +
+                        "document.querySelector('main > div').scrollHeight <= document.querySelector('main > div').clientHeight + 1 && " +
+                        "document.documentElement.scrollHeight <= innerHeight + 1";
+                    Func<string, string> openPage = page =>
+                        "[...document.querySelectorAll('nav[aria-label=\"Pages\"] button')].find(b => b.getAttribute('aria-label') === '" + page + "').click()";
                     if (await view.ExecuteScriptAsync(check) == "true")
                     {
-                        foreach (string day in new[] { "Mon", "Tue", "Wed", "Thu", "Fri" })
+                        foreach (string day in new[] { "Day 1", "Day 2", "Day 3", "Day 4", "Day 5" })
                         {
-                            await view.ExecuteScriptAsync("[...document.querySelectorAll('main button')].find(b => b.textContent === '" + day + "').click()");
+                            await view.ExecuteScriptAsync("document.querySelector('main [aria-label=\"Next day\"]').click()");
                             await Task.Delay(220);
-                            if (await view.ExecuteScriptAsync("document.querySelectorAll('main li').length === 9 && Math.abs(innerHeight - document.querySelector('footer').getBoundingClientRect().bottom - parseFloat(getComputedStyle(document.querySelector('[data-linked-subjects]')).paddingBottom)) <= 1") != "true")
+                            if (await view.ExecuteScriptAsync(fits) != "true")
                                 throw new InvalidOperationException(day + " timetable does not fit.");
                         }
-                        await view.ExecuteScriptAsync("document.querySelector('[aria-label=\"Settings\"]').click()");
-                        await Task.Delay(300);
-                        if (await view.ExecuteScriptAsync("!!document.querySelector('#chat-message') && document.querySelectorAll('main input[type=checkbox]').length === 2") != "true")
+                        await view.ExecuteScriptAsync(openPage("Teams"));
+                        await Task.Delay(600);
+                        if (await view.ExecuteScriptAsync("document.querySelector('main h1')?.textContent === 'Teams' && [...document.querySelectorAll('main li')].filter(li => li.querySelector('button')).length === 10") != "true")
+                            throw new InvalidOperationException("The Teams page did not list every class.");
+#if !NOCHAT
+                        await view.ExecuteScriptAsync(openPage("Messages"));
+                        await Task.Delay(600);
+                        if (await view.ExecuteScriptAsync("!!document.querySelector('main [role=radiogroup][aria-label=\"Chat mode\"]') && !!document.querySelector('main [role=radiogroup][aria-label=\"Message style\"]')") != "true")
                             throw new InvalidOperationException("Meeting chat settings did not open.");
-                        await view.ExecuteScriptAsync("document.querySelector('[aria-label=\"Close settings\"]').click()");
-                        await Task.Delay(450);
+#endif
+                        await view.ExecuteScriptAsync(openPage("Settings"));
+                        await Task.Delay(600);
+                        if (await view.ExecuteScriptAsync("document.querySelectorAll('main [role=switch]').length === 2 && document.querySelectorAll('main button[data-theme]').length === 7") != "true")
+                            throw new InvalidOperationException("Settings did not open.");
+                        await view.ExecuteScriptAsync(openPage("Home"));
+                        await Task.Delay(600);
                         using (var image = File.Create(Path.ChangeExtension(verification, ".png")))
                             await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
                         VerifyWindowShape();

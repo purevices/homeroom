@@ -14,7 +14,7 @@ $references += @('WindowsBase.dll', 'UIAutomationClient.dll', 'UIAutomationTypes
 
 $executable = Join-Path $output $OutputName
 $source = @('Program.cs', 'AppIdentity.cs', 'Log.cs', 'JoinScheduler.cs', 'MeetingTracker.cs',
-    'HostPolicy.cs', 'BackgroundHost.cs', 'Schedule.cs', 'TeamsMeeting.cs', 'TeamsChat.cs') |
+    'HostPolicy.cs', 'BackgroundHost.cs', 'Schedule.cs', 'TeamsMeeting.cs', 'TeamsChat.cs', 'MessageGenerator.cs') |
     ForEach-Object { Join-Path $PSScriptRoot "src/$_" }
 $options = @()
 if ($NoChat) { $options += '/define:NOCHAT' }
@@ -29,7 +29,9 @@ if ($DesktopSdk) {
     }
     $options += '/define:HOMEROOM', '/platform:x64'
 }
+# The automatic Homeroom editions get the equalizer icon; the manual edition keeps the bell.
+$icon = if ($DesktopSdk -and !$Manual) { 'src/Homeroom.ico' } else { 'src/Classbell.ico' }
 & (Join-Path $framework 'csc.exe') /nologo /target:winexe /optimize+ "/out:$executable" @options @references `
-    "/win32icon:$(Join-Path $PSScriptRoot 'src/Classbell.ico')" @source
+    "/win32icon:$(Join-Path $PSScriptRoot $icon)" @source
 if ($LASTEXITCODE -ne 0) { throw 'Classbell compilation failed.' }
 Write-Output $executable

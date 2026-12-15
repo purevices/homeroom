@@ -10,3 +10,10 @@ DelRosario/
 skills-lock.json
 gh-auth.log
 gh-auth.err
+
+# deep-research output
+research_notes/
+reports/
+
+# Local agent settings and skills
+.claude/

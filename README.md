@@ -19,7 +19,7 @@ Sign in to the Teams desktop app with your school account. Homeroom requests to 
 
 To practice, copy a Teams meeting link and select **Test Teams link from clipboard** from the tray. Practice runs leave the timetable, launch history, and meeting chat alone.
 
-Homeroom uses your saved chat mode and message for scheduled classes. Once Teams confirms you're in the meeting, it can leave a draft or submit the message, with one attempt per class. It verifies that Teams accepted the draft and that the send button became available before reporting success. Keep Windows unlocked so Homeroom can type into Teams.
+Choose the chat mode and wording on the **Messages** page. By default Homeroom makes up a new low-key Taglish line for every class ("gm po, present", "Present po for Math", "hapon po - nakajoin na po, Present."), changing greeting, casing and punctuation, and never repeating any of your last 20 lines. Switch to **My own words** to use a fixed message, optionally per subject. Paste each class's Teams link on the **Teams** page. Once Teams confirms you're in the meeting, it can leave a draft or submit the message, with one attempt per class. It verifies that Teams accepted the draft and that the send button became available before reporting success. Keep Windows unlocked so Homeroom can type into Teams.
 
 ## Calendar overrides
 
@@ -38,7 +38,7 @@ Dates use `yyyy-MM-dd` and times use 24-hour `H:mm` or `HH:mm`. Calendar overrid
 
 - The timetable and Qatar clock are in `src/Schedule.cs`. Background scheduling, retries, startup, and join-status tracking are in `src/BackgroundHost.cs`, `src/JoinScheduler.cs`, and `src/MeetingTracker.cs`. Teams interaction is in `src/TeamsMeeting.cs` and `src/TeamsChat.cs`.
 - The package reads its private `meeting-links.local.json` beside the executable. Existing preferences, custom links, calendar overrides, and launch and chat history are in `%LOCALAPPDATA%\Classbell\preferences.json`. Saved preferences take priority over the seed links. Keep both files private.
-- To edit saved links or chat preferences before the new UI is ready, exit Homeroom from the tray first. In `preferences.json`, set `ChatMessage` to your single-line message (up to 160 characters; emoji are supported). For draft mode, set `DraftChatOnly` to true and `AutoPost` to false. For auto-send, set `AutoPost` to true and `DraftChatOnly` to false. Set both to false to turn chat automation off. Relaunch Homeroom after saving.
+- Links and chat settings are edited in the dashboard. `MessageStyle` in `preferences.json` is `Generated` or `Custom`; `RecentMessages` holds the last 20 generated lines.
 - Diagnostics are written to `%LOCALAPPDATA%\Classbell\logs\classbell.log`. The file rolls over to `classbell.previous.log` at 1 MB. Meeting passcodes are removed from logged links.
 
 ## macOS

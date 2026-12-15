@@ -1,15 +1,21 @@
 import { useEffect, useState } from "react";
 
 export type ChatMode = "Off" | "DraftOnly" | "AutoSend";
+export type MessageStyle = "Generated" | "Custom";
 export type DesktopState = {
   joining?: boolean;
   platform?: "windows" | "macos";
+  /** The host draws a normal Windows title bar, so the page hides its own window buttons. */
+  nativeFrame?: boolean;
   startup: boolean;
   chatAvailable?: boolean;
   chatMode: ChatMode;
   chatMessage: string;
-  subjectMessages?: Record<string,string>;
+  subjectMessages?: Record<string, string>;
   subjects?: string[];
+  messageStyle?: MessageStyle;
+  chatSamples?: string[];
+  linkHints?: Record<string, string>;
   settingsError: string | null;
   autoJoin: boolean;
   settingsAvailable: boolean;
@@ -18,7 +24,9 @@ export type DesktopState = {
 };
 
 type Request =
-  | { action: "state" | "minimizeWindow" | "closeWindow" }
+  | { action: "state" | "ready" | "minimizeWindow" | "closeWindow" | "shuffleSamples" }
+  | { action: "setMessageStyle"; value: MessageStyle }
+  | { action: "saveLink"; subject: string; value: string }
   | { action: "setAutoJoin" | "setStartup"; enabled: boolean }
   | { action: "saveChat"; subject: string; mode: ChatMode; value: string }
   | { action: "joinClass"; value: string; micOn: boolean; cameraOn: boolean }

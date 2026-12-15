@@ -212,6 +212,26 @@ namespace Classbell
                 Check(reloaded.ChatMode == MeetingChatMode.DraftOnly && !reloaded.AutoPost && reloaded.ChatMessage == "Good morning po" &&
                     !store.ReserveChatAttempt(reloaded, Schedule.Due(filipino)), "chat settings and duplicate protection survive restart");
 
+                Check(reloaded.GeneratedMessages && reloaded.RecentMessages.Count == 0, "generated chat lines are the default");
+                var rng = new Random(9);
+                var morning = new DateTime(2026, 11, 30, 7, 2, 0);
+                var lines = new HashSet<string>();
+                for (int index = 0; index < 20000; index++)
+                {
+                    string line = MessageGenerator.Compose(Schedule.Subjects[index % Schedule.Subjects.Length], index % 2 == 0 ? morning : morning.AddHours(6), rng);
+                    if (!TeamsMeeting.ValidChatMessage(line) || line.Contains("{s}") || line.Contains("  ")) Check(false, "generated line is valid: " + line);
+                    lines.Add(line);
+                }
+                Check(lines.Count > 8000, "generated lines vary (" + lines.Count + " distinct in 20000)");
+                var recentLines = new List<string>();
+                for (int index = 0; index < 40; index++)
+                {
+                    string line = MessageGenerator.Next("Math", morning, recentLines);
+                    Check(!recentLines.Any(other => MessageGenerator.Key(other) == MessageGenerator.Key(line)), "no repeat of a recent line");
+                    recentLines = MessageGenerator.Remember(recentLines, line);
+                }
+                Check(recentLines.Count == MessageGenerator.RecentLimit, "recent lines are capped");
+
                 string blockedPath = Path.Combine(folder, "blocked.json");
                 Directory.CreateDirectory(blockedPath);
                 var blocked = new Store(blockedPath, false);

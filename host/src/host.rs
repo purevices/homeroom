@@ -1,0 +1,608 @@
+//! The background brain, ported from BackgroundHost.cs. Lives on the UI thread; anything that
+//! talks to Teams runs on a worker thread and reports back as a `Job` event.
+
+use crate::links::{hint, valid, valid_chat_message};
+use crate::paths::{self, APP_NAME};
+use crate::policy::{self, JoinScheduler, MeetingTracker, Phase};
+use crate::prefs::{ChatMode, Preferences, Store};
+use crate::schedule::{self, Period, SUBJECTS};
+use crate::teams::{self, ChatResult, JoinResult, MeetingWindow};
+use crate::{generator, log};
+use chrono::{DateTime, Duration, NaiveDateTime, Utc};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// Results coming back from worker threads.
+pub enum Job {
+    Joined { id: u64, result: Result<JoinResult, String>, cancelled: bool },
+    Scanned { generation: u64, phase: Option<Phase> },
+    Chatted { id: u64, result: ChatResult },
+}
+
+/// Anything that can carry a finished job back to the UI thread.
+pub trait Notify: Clone + Send + 'static {
+    fn job(&self, job: Job);
+}
+
+struct Joining {
+    id: u64,
+    cancel: teams::Cancel,
+}
+
+struct ChatPost {
+    id: u64,
+    cancel: teams::Cancel,
+    started: DateTime<Utc>,
+}
+
+pub struct Host<N: Notify> {
+    notify: N,
+    store: Store,
+    pub prefs: Preferences,
+    settings_available: bool,
+    scheduler: JoinScheduler,
+    tracker: MeetingTracker,
+    rng: fastrand::Rng,
+    chat_samples: Option<Vec<String>>,
+    browser_url: Option<String>,
+    missing_link_key: Option<String>,
+    meeting_period: Option<Period>,
+    phase: Option<Phase>,
+    meeting_window: Option<MeetingWindow>,
+    scan_started: Option<DateTime<Utc>>,
+    scan_after: DateTime<Utc>,
+    scan_generation: u64,
+    scan_timed_out: bool,
+    phase_changed: DateTime<Utc>,
+    joining: Option<Joining>,
+    /// Whether the latest join came from the timetable. Only those post in meeting chat.
+    join_scheduled: bool,
+    chat: Option<ChatPost>,
+    chat_detail: Option<String>,
+    pub settings_error: Option<String>,
+    next_id: u64,
+    /// Short notices for the tray tooltip; the dashboard shows `status`.
+    pub notice: Option<String>,
+}
+
+fn clock() -> NaiveDateTime {
+    schedule::qatar_now()
+}
+
+impl<N: Notify> Host<N> {
+    pub fn new(notify: N, store: Store, prefs: Preferences, startup_message: Option<String>) -> Self {
+        let settings_available = startup_message.is_none();
+        log::info(format!("Starting {APP_NAME} (Rust host, auto-join {}).", prefs.auto_join));
+        Host {
+            notify,
+            store,
+            prefs,
+            settings_available,
+            scheduler: JoinScheduler::default(),
+            tracker: MeetingTracker::default(),
+            rng: fastrand::Rng::new(),
+            chat_samples: None,
+            browser_url: None,
+            missing_link_key: None,
+            meeting_period: None,
+            phase: None,
+            meeting_window: None,
+            scan_started: None,
+            scan_after: DateTime::<Utc>::MIN_UTC,
+            scan_generation: 0,
+            scan_timed_out: false,
+            phase_changed: Utc::now(),
+            joining: None,
+            join_scheduled: false,
+            chat: None,
+            chat_detail: None,
+            settings_error: None,
+            next_id: 0,
+            notice: startup_message,
+        }
+    }
+
+    fn id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn status(&mut self, message: impl Into<String>) {
+        let message = message.into();
+        log::info(format!("Notice: {message}"));
+        self.notice = Some(message);
+    }
+
+    // ---- Every second ----
+
+    pub fn tick(&mut self) {
+        let now = clock();
+        self.poll_meeting();
+        let due = schedule::due(now, self.prefs.catch_up_minutes, &self.prefs.no_class_dates, &self.prefs.early_dismissal);
+        if let Some(due) = due.filter(|_| self.prefs.auto_join && self.joining.is_none()) {
+            let subject = due.label().to_string();
+            match self.prefs.link_for(&subject).map(str::to_string) {
+                None => {
+                    if self.missing_link_key.as_deref() != Some(&due.key()) {
+                        self.missing_link_key = Some(due.key());
+                        log::warn(format!("{subject} has no meeting link."));
+                        self.status(format!("{subject} has no meeting link."));
+                    }
+                }
+                Some(url) => {
+                    if self.scheduler.should_attempt(&due, Utc::now(), self.prefs.opened.contains(&due.key())) {
+                        self.join(Some(due), url, true);
+                    }
+                }
+            }
+        }
+        if let Some(joining) = &self.joining {
+            if policy::should_cancel_join_at_end(now, self.meeting_period.as_ref(), self.join_scheduled) {
+                joining.cancel.store(true, Ordering::Relaxed);
+            }
+        }
+        if policy::should_clear_meeting(now, self.meeting_period.as_ref(), self.phase, self.phase_changed, Utc::now()) {
+            self.clear_meeting();
+        }
+        if let Some(chat) = &self.chat {
+            if Utc::now() - chat.started >= Duration::seconds(18) {
+                let id = chat.id;
+                self.finish_chat(id, ChatResult::Unconfirmed);
+            }
+        }
+    }
+
+    // ---- Joining ----
+
+    fn join(&mut self, period: Option<Period>, url: String, scheduled: bool) {
+        if self.joining.is_some() {
+            return;
+        }
+        let now = clock();
+        self.clear_meeting();
+        let counts = period.as_ref().is_some_and(|p| p.start > NaiveDateTime::MIN && now < p.end);
+        let attempt = match (&period, counts) {
+            (Some(p), true) => self.scheduler.record_attempt(p, Utc::now()),
+            _ => 0,
+        };
+        let label = period.as_ref().map_or("practice".to_string(), |p| p.label().to_string());
+        self.meeting_period = period;
+        self.browser_url = Some(url.clone());
+        self.set_phase(Phase::Opening);
+        log::info(format!(
+            "Joining {label} ({}, attempt {attempt}) {}",
+            if scheduled { "scheduled" } else { "manual" },
+            log::redact(&url)
+        ));
+        let id = self.id();
+        let cancel: teams::Cancel = Arc::new(AtomicBool::new(false));
+        self.joining = Some(Joining { id, cancel: cancel.clone() });
+        self.join_scheduled = scheduled;
+        let notify = self.notify.clone();
+        std::thread::spawn(move || {
+            let observed = Mutex::new(None);
+            let result = teams::open_and_join(&url, &cancel, &observed);
+            let cancelled = cancel.load(Ordering::Relaxed) || result.as_ref().is_err_and(teams::is_cancelled);
+            notify.job(Job::Joined { id, result: result.map_err(|e| e.message().to_string()), cancelled });
+        });
+    }
+
+    fn joined(&mut self, id: u64, result: Result<JoinResult, String>, cancelled: bool) {
+        if self.joining.take_if(|j| j.id == id).is_none() {
+            return;
+        }
+        let label = self.meeting_period.as_ref().map_or("practice".to_string(), |p| p.label().to_string());
+        if cancelled {
+            self.clear_meeting();
+            return;
+        }
+        match result {
+            Err(error) => {
+                log::error(format!("Join {label}"), error);
+                self.set_phase(Phase::NeedsAttention);
+            }
+            Ok(result) => {
+                self.meeting_window = result.window;
+                self.tracker.begin(Utc::now());
+                if result.requested {
+                    if result.window.is_none() {
+                        log::warn(format!("Teams accepted the join but no meeting window was tracked for {label}."));
+                        self.set_phase(Phase::NeedsAttention);
+                    } else {
+                        self.set_phase(Phase::Connecting);
+                    }
+                    let now = clock();
+                    if let Some(period) = self.meeting_period.clone().filter(|p| p.start > NaiveDateTime::MIN && now < p.end) {
+                        if let Err(error) = self.store.record(&mut self.prefs, &period) {
+                            log::error("Save launch history", error);
+                            self.status("Couldn't save the class launch history.");
+                        }
+                    }
+                    log::info(format!("Teams join requested for {label}."));
+                } else {
+                    self.set_phase(Phase::NeedsAttention);
+                    log::warn(format!("Teams join was not requested for {label}."));
+                }
+            }
+        }
+    }
+
+    fn clear_meeting(&mut self) {
+        self.cancel_chat();
+        self.chat_detail = None;
+        self.phase = None;
+        self.meeting_period = None;
+        self.meeting_window = None;
+        self.scan_started = None;
+        self.scan_generation += 1;
+        self.scan_timed_out = false;
+        self.tracker.reset();
+        self.browser_url = None;
+        self.scan_after = DateTime::<Utc>::MIN_UTC;
+    }
+
+    // ---- Watching the meeting ----
+
+    fn poll_meeting(&mut self) {
+        let Some(target) = self.meeting_window else { return };
+        let now = Utc::now();
+        match self.scan_started {
+            None => {
+                if now < self.scan_after {
+                    return;
+                }
+                self.scan_started = Some(now);
+                self.scan_timed_out = false;
+                self.scan_generation += 1;
+                let generation = self.scan_generation;
+                let notify = self.notify.clone();
+                std::thread::spawn(move || {
+                    let phase = teams::read_status(&target);
+                    notify.job(Job::Scanned { generation, phase });
+                });
+            }
+            Some(started) => {
+                if !self.scan_timed_out && policy::scan_timed_out(now, started) {
+                    self.scan_timed_out = true;
+                    log::warn("Teams status scan timed out.");
+                    self.set_phase(Phase::NeedsAttention);
+                }
+                if policy::scan_abandoned(now, started) {
+                    self.scan_generation += 1;
+                    self.scan_started = None;
+                    self.scan_timed_out = false;
+                    self.scan_after = now + Duration::seconds(5);
+                    log::warn("Abandoned a stuck Teams status scan.");
+                }
+            }
+        }
+    }
+
+    fn scanned(&mut self, generation: u64, seen: Option<Phase>) {
+        if generation != self.scan_generation || self.scan_started.is_none() {
+            return;
+        }
+        let now = Utc::now();
+        self.scan_started = None;
+        self.scan_timed_out = false;
+        self.scan_after = now + Duration::seconds(1);
+        let next = self.tracker.observe(seen, now);
+        if seen == Some(Phase::Ended) {
+            self.meeting_window = None;
+        }
+        if let Some(next) = next {
+            self.set_phase(next);
+        }
+    }
+
+    fn set_phase(&mut self, state: Phase) {
+        if self.phase == Some(state) {
+            return;
+        }
+        self.phase = Some(state);
+        self.phase_changed = Utc::now();
+        let subject = self.meeting_period.as_ref().map_or("Practice", |p| p.label()).to_string();
+        log::info(format!("Phase {state:?} for {subject}."));
+        if state != Phase::Opening {
+            if let Some(text) = self.status_text() {
+                self.status(text);
+            }
+        }
+        if state == Phase::InMeeting {
+            self.update_scheduled_chat();
+        }
+    }
+
+    pub fn status_text(&self) -> Option<String> {
+        let subject = self.meeting_period.as_ref().map_or("Practice", |p| p.label());
+        let mut text = match self.phase? {
+            Phase::Opening => format!("{subject} · Opening Teams"),
+            Phase::Connecting => format!("{subject} · Join requested"),
+            Phase::Lobby => format!("{subject} · Waiting in the lobby"),
+            Phase::InMeeting => format!("{subject} · In meeting"),
+            Phase::NeedsAttention => format!("{subject} · Check Teams"),
+            Phase::Ended => format!("{subject} · Meeting ended"),
+        };
+        if let (Some(detail), Some(Phase::InMeeting)) = (&self.chat_detail, self.phase) {
+            text.push_str(" · ");
+            text.push_str(detail);
+        }
+        Some(text)
+    }
+
+    // ---- Meeting chat ----
+
+    fn update_scheduled_chat(&mut self) {
+        let mode = self.prefs.chat_mode();
+        let (Some(target), Some(period)) = (self.meeting_window, self.meeting_period.clone()) else { return };
+        if !self.join_scheduled || mode == ChatMode::Off || self.chat.is_some() || clock() >= period.end {
+            return;
+        }
+        match self.store.reserve_chat_attempt(&mut self.prefs, &period) {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(error) => {
+                log::error("Reserve chat attempt", error);
+                self.show_chat_result("Couldn't save the chat attempt. Send your message in Teams.");
+                return;
+            }
+        }
+        let message = self.chat_line_for(period.label());
+        self.chat_detail = Some(if mode == ChatMode::DraftOnly { "Preparing a draft" } else { "Posting to meeting chat" }.into());
+        let id = self.id();
+        let cancel: teams::Cancel = Arc::new(AtomicBool::new(false));
+        self.chat = Some(ChatPost { id, cancel: cancel.clone(), started: Utc::now() });
+        let notify = self.notify.clone();
+        std::thread::spawn(move || {
+            let result = teams::update_meeting_chat(&target, mode, &message, &cancel).unwrap_or_else(|error| {
+                if !teams::is_cancelled(&error) {
+                    log::error("Update meeting chat", error.message());
+                }
+                ChatResult::Unconfirmed
+            });
+            notify.job(Job::Chatted { id, result });
+        });
+    }
+
+    fn finish_chat(&mut self, id: u64, result: ChatResult) {
+        let Some(chat) = self.chat.take_if(|c| c.id == id) else { return };
+        chat.cancel.store(true, Ordering::Relaxed);
+        log::info(format!("Meeting chat result: {result:?}."));
+        self.show_chat_result(match result {
+            ChatResult::Submitted => "Message sent",
+            ChatResult::Drafted => "Draft ready in Teams chat",
+            ChatResult::Unconfirmed => "Check Teams chat",
+        });
+    }
+
+    fn cancel_chat(&mut self) {
+        if let Some(chat) = self.chat.take() {
+            chat.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn show_chat_result(&mut self, message: &str) {
+        self.chat_detail = Some(message.to_string());
+        self.status(message);
+    }
+
+    fn chat_line_for(&mut self, subject: &str) -> String {
+        if !self.prefs.generated_messages() {
+            return self.prefs.message_for(subject);
+        }
+        let line = generator::next(subject, clock(), &self.prefs.recent_messages, &mut self.rng);
+        self.prefs.recent_messages = generator::remember(&self.prefs.recent_messages, &line);
+        if !self.try_save() {
+            log::warn("Couldn't save the recent chat lines.");
+        }
+        line
+    }
+
+    pub fn job(&mut self, job: Job) {
+        match job {
+            Job::Joined { id, result, cancelled } => self.joined(id, result, cancelled),
+            Job::Scanned { generation, phase } => self.scanned(generation, phase),
+            Job::Chatted { id, result } => self.finish_chat(id, result),
+        }
+    }
+
+    // ---- Settings from the dashboard and tray ----
+
+    fn try_save(&self) -> bool {
+        match self.store.save(&self.prefs) {
+            Ok(()) => true,
+            Err(error) => {
+                log::error("Save preferences", error);
+                false
+            }
+        }
+    }
+
+    pub fn set_auto_join(&mut self, enabled: bool) {
+        if !self.settings_available || self.prefs.auto_join == enabled {
+            return;
+        }
+        self.prefs.auto_join = enabled;
+        if !self.try_save() {
+            self.prefs.auto_join = !enabled;
+            self.status("Couldn't save the auto-join setting.");
+            return;
+        }
+        if !enabled {
+            if let Some(joining) = self.joining.as_ref().filter(|_| self.join_scheduled) {
+                joining.cancel.store(true, Ordering::Relaxed);
+            }
+        }
+        log::info(format!("Auto-join {}.", if enabled { "resumed" } else { "paused" }));
+        self.status(if enabled { "Auto-join resumed." } else { "Auto-join paused." });
+        if enabled {
+            self.tick();
+        }
+    }
+
+    pub fn set_startup(&mut self, enabled: bool) {
+        match paths::set_startup(enabled) {
+            Ok(()) => {
+                self.settings_error = None;
+                log::info(format!("Startup setting changed to {enabled}."));
+                self.status(if enabled { format!("{APP_NAME} will start with Windows.") } else { "Start with Windows is off.".into() });
+            }
+            Err(error) => {
+                log::error("Change startup setting", error);
+                self.settings_error = Some("Couldn't change the Windows startup setting.".into());
+            }
+        }
+    }
+
+    pub fn save_chat(&mut self, mode: &str, message: &str, subject: Option<&str>) {
+        let subject = subject.filter(|s| !s.is_empty());
+        let choice = ChatMode::parse(mode);
+        if subject.is_some_and(|s| !schedule::is_subject(s)) || !self.settings_available || choice.is_none() || !valid_chat_message(message) {
+            self.settings_error = Some("Choose a chat mode and enter a single-line message of up to 160 characters.".into());
+            return;
+        }
+        let previous = self.prefs.clone();
+        self.prefs.set_chat_mode(choice.unwrap());
+        match subject {
+            None => self.prefs.chat_message = Some(message.to_string()),
+            Some(subject) => {
+                self.prefs.subject_messages.insert(subject.to_string(), message.to_string());
+            }
+        }
+        if !self.try_save() {
+            self.prefs = previous;
+            self.settings_error = Some("Couldn't save your chat settings.".into());
+            return;
+        }
+        self.settings_error = None;
+        log::info(format!("Chat settings changed to {mode}."));
+        self.cancel_chat();
+    }
+
+    pub fn set_message_style(&mut self, style: &str) {
+        if !self.settings_available || (style != "Generated" && style != "Custom") {
+            return;
+        }
+        let previous = self.prefs.message_style.replace(style.to_string());
+        if !self.try_save() {
+            self.prefs.message_style = previous;
+            self.settings_error = Some("Couldn't save your message style.".into());
+            return;
+        }
+        self.settings_error = None;
+        log::info(format!("Message style changed to {style}."));
+    }
+
+    pub fn shuffle_samples(&mut self) {
+        self.chat_samples = Some(generator::samples(clock(), 5, &mut self.rng));
+    }
+
+    pub fn save_link(&mut self, subject: &str, url: &str) -> bool {
+        if !self.settings_available || !schedule::is_subject(subject) {
+            return false;
+        }
+        let url = url.trim();
+        if !valid(url) {
+            self.settings_error = Some("That isn't a Teams meeting link.".into());
+            return false;
+        }
+        let previous = self.prefs.links.insert(subject.to_string(), url.to_string());
+        if !self.try_save() {
+            match previous {
+                Some(old) => self.prefs.links.insert(subject.to_string(), old),
+                None => self.prefs.links.remove(subject),
+            };
+            self.settings_error = Some(format!("Couldn't save the {subject} link."));
+            return false;
+        }
+        self.settings_error = None;
+        log::info(format!("Saved the {subject} meeting link."));
+        true
+    }
+
+    pub fn join_subject(&mut self, subject: &str) {
+        if !schedule::is_subject(subject) {
+            return;
+        }
+        let Some(url) = self.prefs.link_for(subject).map(str::to_string) else { return };
+        let now = clock();
+        let period = schedule::on(now.date())
+            .into_iter()
+            .find(|p| p.subject.as_deref() == Some(subject) && now >= p.start - Duration::minutes(5) && now < p.end)
+            .unwrap_or_else(|| Period::new(Some(subject), NaiveDateTime::MIN, NaiveDateTime::MIN));
+        self.join(Some(period), url, false);
+    }
+
+    pub fn practice(&mut self, url: &str) {
+        let url = url.trim();
+        if self.joining.is_some() {
+            return;
+        }
+        if !valid(url) {
+            self.status("Copy a valid Microsoft Teams meeting link first.");
+            return;
+        }
+        self.join(None, url.to_string(), false);
+    }
+
+    pub fn focus_meeting(&mut self) {
+        if self.meeting_window.is_some_and(|w| w.focus()) {
+            return;
+        }
+        let Some(url) = self.browser_url.clone() else { return };
+        let opened = crate::links::desktop_link(&url).map(|link| paths::open(&link));
+        if !matches!(opened, Some(Ok(()))) {
+            self.open_browser();
+        }
+    }
+
+    pub fn open_browser(&mut self) {
+        let Some(url) = self.browser_url.clone() else { return };
+        if let Err(error) = paths::open(&url) {
+            log::error("Open browser", error);
+            self.status("Windows couldn't open the browser link.");
+        }
+    }
+
+    pub fn has_meeting(&self) -> bool {
+        self.browser_url.is_some()
+    }
+
+    pub fn dashboard_state(&mut self) -> Value {
+        if self.chat_samples.is_none() {
+            self.shuffle_samples();
+        }
+        let linked: Vec<&str> = SUBJECTS.iter().copied().filter(|s| self.prefs.link_for(s).is_some()).collect();
+        let hints: serde_json::Map<String, Value> = linked
+            .iter()
+            .filter_map(|s| Some((s.to_string(), Value::String(hint(self.prefs.link_for(s)?)?))))
+            .collect();
+        json!({
+            "platform": "windows",
+            "nativeFrame": true,
+            "autoJoin": self.prefs.auto_join,
+            "startup": paths::startup_enabled(),
+            "chatAvailable": true,
+            "chatMode": self.prefs.chat_mode().name(),
+            "chatMessage": self.prefs.chat_message(),
+            "subjectMessages": self.prefs.subject_messages,
+            "messageStyle": if self.prefs.generated_messages() { "Generated" } else { "Custom" },
+            "chatSamples": self.chat_samples,
+            "linkHints": hints,
+            "subjects": SUBJECTS,
+            "settingsError": self.settings_error,
+            "settingsAvailable": self.settings_available,
+            "status": self.status_text(),
+            "linkedSubjects": linked,
+        })
+    }
+
+    pub fn shutdown(&mut self) {
+        if let Some(joining) = &self.joining {
+            joining.cancel.store(true, Ordering::Relaxed);
+        }
+        self.cancel_chat();
+        log::info(format!("Stopped {APP_NAME}."));
+    }
+}
