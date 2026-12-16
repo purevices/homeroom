@@ -26,6 +26,8 @@ export type DesktopState = {
   settingsAvailable: boolean;
   status: string | null;
   linkedSubjects: string[];
+  /** An update is downloading, or its installer is starting (Windows host). */
+  updating?: boolean;
 };
 
 type Request =
@@ -38,7 +40,8 @@ type Request =
   | { action: "setAutoJoin" | "setStartup"; enabled: boolean }
   | { action: "saveChat"; subject: string; mode: ChatMode; value: string }
   | { action: "joinClass"; value: string; micOn: boolean; cameraOn: boolean }
-  | { action: "practice"; value: string };
+  | { action: "practice"; value: string }
+  | { action: "installUpdate"; value: string };
 
 type WebView = {
   postMessage(request: Request): void;

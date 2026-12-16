@@ -18,6 +18,8 @@ pub enum Job {
     Joined { id: u64, result: Result<JoinResult, String>, cancelled: bool },
     Scanned { generation: u64, phase: Option<Phase> },
     Chatted { id: u64, result: ChatResult },
+    /// An update installer finished downloading (its path), or failed.
+    Updated { result: Result<std::path::PathBuf, String> },
 }
 
 /// Anything that can carry a finished job back to the UI thread.
@@ -67,6 +69,10 @@ pub struct Host<N: Notify> {
     next_id: u64,
     /// Short notices for the tray tooltip; the dashboard shows `status`.
     pub notice: Option<String>,
+    /// An update is downloading.
+    updating: bool,
+    /// The update installer is running: Homeroom must exit so it can be replaced.
+    pub exit_for_update: bool,
 }
 
 fn clock() -> NaiveDateTime {
@@ -104,6 +110,8 @@ impl<N: Notify> Host<N> {
             link_result: None,
             next_id: 0,
             notice: startup_message,
+            updating: false,
+            exit_for_update: false,
         }
     }
 
@@ -419,6 +427,43 @@ impl<N: Notify> Host<N> {
             Job::Joined { id, result, cancelled } => self.joined(id, result, cancelled),
             Job::Scanned { generation, phase } => self.scanned(generation, phase),
             Job::Chatted { id, result } => self.finish_chat(id, result),
+            Job::Updated { result } => self.updated(result),
+        }
+    }
+
+    // ---- Updates ----
+
+    /// Downloads the release installer at `url` (checked: this project's releases only), then runs it.
+    pub fn install_update(&mut self, url: &str) {
+        if self.updating || self.exit_for_update {
+            return;
+        }
+        if !crate::update::trusted(url) {
+            self.settings_error = Some(("general", "That update link isn't from Homeroom's releases.".into()));
+            return;
+        }
+        log::info(format!("Downloading update {url}"));
+        self.updating = true;
+        self.settings_error = None;
+        let notify = self.notify.clone();
+        let url = url.to_string();
+        std::thread::spawn(move || {
+            notify.job(Job::Updated { result: crate::update::download(&url) });
+        });
+    }
+
+    fn updated(&mut self, result: Result<std::path::PathBuf, String>) {
+        self.updating = false;
+        let installed = result.and_then(|msi| crate::update::install(&msi).map_err(|e| e.to_string()));
+        match installed {
+            Ok(()) => {
+                log::info("Update installer started; exiting so it can replace Homeroom.");
+                self.exit_for_update = true;
+            }
+            Err(error) => {
+                log::error("Update", &error);
+                self.settings_error = Some(("general", "Couldn't download the update. Check your internet and try again.".into()));
+            }
         }
     }
 
@@ -630,6 +675,7 @@ impl<N: Notify> Host<N> {
             "settingsAvailable": self.settings_available,
             "status": self.status_text(),
             "linkedSubjects": linked,
+            "updating": self.updating || self.exit_for_update,
         })
     }
 

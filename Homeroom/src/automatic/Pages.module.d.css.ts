@@ -37,5 +37,7 @@ declare const styles: {
   readonly subjectName: string;
   readonly subjects: string;
   readonly switches: string;
+  readonly update: string;
+  readonly updateText: string;
 };
 export default styles;

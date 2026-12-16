@@ -1,8 +1,9 @@
-import { MessageSquareText, Minus, Video, X } from "lucide-react";
+import { ArrowDownToLine, Loader2, MessageSquareText, Minus, Video, X } from "lucide-react";
 import { sendDesktopRequest, type DesktopState } from "../components/classbell/desktop";
 import { Badge } from "../components/hr/Badge";
 import { Logo } from "./Logo";
 import { CLASSES, type Page } from "./status";
+import { installUpdate, useUpdate, useUpdateChecks } from "./update";
 import styles from "./TopBar.module.css";
 
 type Props = {
@@ -20,6 +21,9 @@ export function TopBar({ desktop, page, onNavigate, isSideOpen, onToggleSide }: 
     ? CLASSES.filter((c) => !desktop.linkedSubjects.includes(c.name)).length
     : 0;
   const autoJoin = desktop?.autoJoin ?? false;
+  useUpdateChecks();
+  const update = useUpdate();
+  const updating = desktop?.updating ?? false;
 
   return (
     <header className={styles.bar}>
@@ -48,6 +52,24 @@ export function TopBar({ desktop, page, onNavigate, isSideOpen, onToggleSide }: 
       <span className={styles.drag} aria-hidden />
 
       <div className={styles.group} role="group" aria-label="Shortcuts">
+        {update.state === "available" && (
+          <button
+            type="button"
+            className={styles.update}
+            title={`Homeroom ${update.version} is out. Update closes Homeroom for a moment and opens it again.`}
+            aria-label={updating ? `Updating to ${update.version}` : `Update to ${update.version}`}
+            aria-busy={updating || undefined}
+            disabled={updating || !desktop}
+            onClick={installUpdate}
+          >
+            {updating ? (
+              <Loader2 className={styles.spin} aria-hidden />
+            ) : (
+              <ArrowDownToLine aria-hidden />
+            )}
+            <span>{updating ? "Updating…" : "Update"}</span>
+          </button>
+        )}
         <button
           type="button"
           className={styles.icon}

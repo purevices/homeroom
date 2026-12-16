@@ -12,6 +12,7 @@ mod prefs;
 mod schedule;
 mod selftest;
 mod teams;
+mod update;
 mod window;
 
 use host::{Host, Job, Notify};
@@ -281,12 +282,21 @@ fn main() {
                     "clearError" => host.clear_error(),
                     "joinClass" => host.join_subject(request.value.as_deref().unwrap_or_default()),
                     "practice" => host.practice(request.value.as_deref().unwrap_or_default()),
+                    "installUpdate" => host.install_update(request.value.as_deref().unwrap_or_default()),
                     _ => {}
                 }
                 window.push_state(&mut host);
             }
             Event::UserEvent(UserEvent::Job(job)) => {
                 host.job(job);
+                if host.exit_for_update {
+                    // The installer is running and will open Homeroom again when it is done.
+                    window.save_geometry();
+                    host.shutdown();
+                    tray = None;
+                    *control_flow = ControlFlow::Exit;
+                    return;
+                }
                 window.push_state(&mut host);
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => window.hide(),

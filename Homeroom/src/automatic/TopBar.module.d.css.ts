@@ -9,11 +9,13 @@ declare const styles: {
   readonly group: string;
   readonly icon: string;
   readonly sep: string;
+  readonly spin: string;
   readonly tab: string;
   readonly tabLogo: string;
   readonly tabMeta: string;
   readonly tabText: string;
   readonly tabTitle: string;
+  readonly update: string;
   readonly window: string;
 };
 export default styles;
