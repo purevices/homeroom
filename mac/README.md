@@ -4,7 +4,7 @@ A menu-bar app in Swift and AppKit around the same dashboard as Windows. One uni
 
 - `Sources/HomeroomCore/`: timetable, retries, preferences, chat lines and Teams wording, with no UI.
 - `Sources/Homeroom/TeamsAutomation.swift`: presses Join with mic and camera off, follows the meeting and posts the chat line, through macOS Accessibility. Without that permission the app only opens the meeting in Teams.
-- `Tests/FakeTeams/`: a stand-in for Teams. CI joins it and posts in it on three Macs.
+- `Tests/FakeTeams/`: a stand-in for Teams that CI joins and posts in.
 
 Build on a Mac with Xcode 15 or later, after `npm ci` in `Homeroom/`:
 

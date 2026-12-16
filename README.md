@@ -40,7 +40,7 @@ Free · Windows 10 or 11 (64-bit) · macOS 12 or later, Intel and Apple silicon 
 On an older Mac, install all macOS and Safari updates first. Teams itself may need a newer macOS than Homeroom does.
 
 > [!NOTE]
-> The Mac version is new. It's tested on Intel and Apple silicon Macs with a stand-in for Teams, not yet in a real class. Try **Test Teams link from clipboard** in the bell menu first.
+> Pressing Join and typing in chat are new on Mac and haven't been tried in a real class yet. Try **Test Teams link from clipboard** in the bell menu first.
 
 ## Before your first class
 
