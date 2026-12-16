@@ -2,11 +2,11 @@
 
 # Homeroom Orosa
 
-**Joins your Grade 9 Orosa Teams classes for you, on time, with your mic and camera off. Then it says you're present.**
+**Joins your Grade 9 Orosa Teams classes with your mic and camera off. You choose whether to post in chat.**
 
 ### [Download for Windows](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Setup.msi) &nbsp;·&nbsp; [Download for Mac](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Mac.dmg)
 
-Free · Windows 10 or 11 (64-bit) · macOS 12 or later, Intel and Apple silicon · [All versions](https://github.com/purevices/homeroom/releases)
+Free · Windows 10 or 11 (64-bit) · macOS 14+ on Intel and Apple silicon · [All versions](https://github.com/purevices/homeroom/releases)
 
 <img src="docs/home.jpg" alt="Homeroom on a Wednesday: Math is live, with the rest of the day's classes below" width="820">
 
@@ -14,8 +14,8 @@ Free · Windows 10 or 11 (64-bit) · macOS 12 or later, Intel and Apple silicon 
 
 ## What it does
 
-- **Joins on time.** It opens each class in Teams when it starts. If Teams is slow, it tries again, up to 4 times.
-- **Mic and camera off.** Always, before it asks to join.
+- **Joins on time.** It opens each class in Teams when it starts. If Teams ignores Join, Homeroom checks again. It makes up to four scheduled attempts and waits for the lobby or meeting before marking a class opened.
+- **Mic and camera off.** It checks both before pressing Join. On Mac it checks again when you get in.
 - **Says you're present.** Once you're in the meeting, it can type a short line in the chat, like "gm po, present". It's a new one every class, or write your own.
 - **Knows your schedule.** The Grade 9 Orosa timetable is built in, and the installer comes with the links for 9 of the 10 subjects.
 - **Runs in the background.** Close the window and it stays by the clock.
@@ -33,14 +33,16 @@ Free · Windows 10 or 11 (64-bit) · macOS 12 or later, Intel and Apple silicon 
 ## Install on Mac
 
 1. **[Download the disk image](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Mac.dmg)**, open it, and drag **Homeroom** to **Applications**.
-2. Open it. If your Mac blocks it, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On older macOS versions, Control-click the app and choose **Open**. It's blocked because the app isn't notarized by Apple.
-3. When it asks for **Accessibility**, turn on **Homeroom** in the list. That's what lets it press Join and type in Teams. Without it, Homeroom only opens the meeting.
-4. In **Settings**, turn on **Start at login**. Homeroom lives in the menu bar, under the bell.
+2. Open Homeroom. It's signed with the project's own certificate and hasn't been notarized by Apple. If macOS blocks it, [review Apple's instructions](https://support.apple.com/en-us/102445) and only proceed if you trust the download.
+3. Open **System Settings → Privacy & Security** and allow Homeroom to control Teams. Without permission, finish joining yourself.
+   - On **macOS 27.3 or later**, look for **System & App Protection Override**. If asked, [choose specific apps](https://support.apple.com/en-us/149699) and select **Microsoft Teams** only. **Ask First** waits for you to approve the request. Choose **At Any Time** for Teams if you want unattended joining.
+   - On earlier versions, enable **Homeroom** under **Accessibility**. Existing permissions may already work.
+4. Turn on **Settings → Start at login** in Homeroom. The bell in the menu bar opens the dashboard.
 
-On an older Mac, install all macOS and Safari updates first. Teams itself may need a newer macOS than Homeroom does.
+One download covers Intel and Apple silicon. [Microsoft supports Teams on the three newest macOS versions](https://learn.microsoft.com/en-us/microsoftteams/teams-client-system-requirements#teams-client-for-macos-desktop), currently [15, 26 and 27](https://support.apple.com/en-us/109033). Homeroom can also launch on macOS 14, where the Teams desktop app may no longer work.
 
 > [!NOTE]
-> Pressing Join and typing in chat are new on Mac and haven't been tried in a real class yet. Try **Test Teams link from clipboard** in the bell menu first.
+> The Mac tests use a stand-in for Teams. Joining and chat still need a trial in real Teams. Use **Teams → Practice run** with a meeting you control. It can join the meeting and never posts in chat.
 
 ## Before your first class
 
@@ -48,7 +50,9 @@ On an older Mac, install all macOS and Safari updates first. Teams itself may ne
 - Leave your computer on, awake and **unlocked** at class time.
 - Open the **Teams** page in Homeroom and add the **Homeroom** class link. It's the only one that doesn't come with the installer.
 
-When there's a new version, a green **Update** button shows up at the top. On Windows it updates itself. On a Mac it downloads the new version for you to drag to Applications, and you turn on Accessibility again.
+The nine included meeting links are visible to anyone who downloads the installers. The meeting organizer and school manage admission.
+
+When a green **Update** button appears, click it to download the latest version. On Windows the installer runs and reopens Homeroom. On Mac, quit Homeroom from the bell menu, replace the copy in Applications and check its Teams permission again.
 
 ## Themes and powers
 
@@ -74,9 +78,11 @@ With a power on: **right-click** for its special shot, **G** to awaken it, **H**
 
 ## Help
 
-**It didn't join my class.** Check that your computer was on and unlocked, that the class has a link on the **Teams** page, and that **Auto-join** is on. On a Mac, also check the Accessibility permission. It can still join up to 15 minutes after class starts.
+**It didn't join my class.** Check that your computer was on and unlocked, that the class has a link on the **Teams** page, and that **Auto-join** is on. On a Mac, check the Teams permission. It can still join up to 15 minutes after class starts.
 
-**It joined but didn't type anything.** Check that **Messages** is on **Auto-send**. It types one line per class, and never over something you've already typed.
+**How do I check Mac permissions?** Open Teams, then choose **Save Teams diagnostic…** from the bell menu. The text file reports versions, access and recognized controls. It excludes names, chat text and links. Review it before sharing.
+
+**It joined but didn't type anything.** Check that **Messages** is on **Auto-send**. It skips practice runs and existing drafts. On Mac, it also skips chat if it can't verify the mic and camera after admission.
 
 **How do I uninstall it?** On Windows, go to **Settings → Apps → Installed apps → Homeroom Orosa → Uninstall**. On a Mac, turn off **Start at login**, quit it from the bell menu, then drag it from Applications to the Trash.
 
@@ -125,7 +131,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-rust.ps1
 This makes `dist\Homeroom Automatic (Rust)\Homeroom.exe` and runs its self-test. For the installer, put WiX 3.14 in `dist\homeroom-build\wix3141` and run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.2.0 -AppFolder 'dist/Homeroom Automatic (Rust)'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.3.0 -AppFolder 'dist/Homeroom Automatic (Rust)'
 ```
 
 **Mac:** see [mac/README.md](mac/README.md).
