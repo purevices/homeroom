@@ -22,8 +22,24 @@ done
 codesign --verify --deep --strict --verbose=2 "$work/Homeroom.app"
 "$app" --version
 "$app" --self-test
-./FakeTeams &
-fixture_pid=$!
-sleep 3
-kill -0 "$fixture_pid"
-"$app" --teams-test "$fixture_pid"
+"$app" --teams-diagnostic
+if "$app" --teams-test $$ lobby; then echo "Accepted a non-fixture process"; exit 1; fi
+for scenario in lobby draft occupied; do
+    log="$work/$scenario.log"
+    ./FakeTeams "$scenario" > "$log" &
+    fixture_pid=$!
+    sleep 3
+    kill -0 "$fixture_pid"
+    "$app" --teams-test "$fixture_pid" "$scenario" || { cat "$log"; exit 1; }
+    sleep 1
+    kill "$fixture_pid"
+    wait "$fixture_pid" || true
+    fixture_pid=""
+    cat "$log"
+    case "$scenario" in
+        lobby) expected=$(printf 'IGNORED\nSUBMITTED') ;;
+        draft) expected=DRAFTED ;;
+        occupied) expected=OCCUPIED ;;
+    esac
+    [[ "$(cat "$log")" == "$expected" ]]
+done

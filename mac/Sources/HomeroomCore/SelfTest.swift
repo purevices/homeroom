@@ -229,7 +229,37 @@ public enum SelfTest {
         try check(TeamsLabels.classify(labels: ["join now"], actions: toolbar.union(["join now"])) == .needsAttention, "pre-join takes precedence")
         try check(TeamsLabels.classify(labels: ["someone in the meeting should let you in soon"], actions: toolbar) == .lobby, "lobby message overrides toolbar")
 
-        return "Schedule, retries, recovery, calendar, Teams links, join signals, chat preferences and the message generator passed."
+        let ids: Set<String> = ["video-button", "microphone-button", "hangup-button"]
+        try check(TeamsLabels.classify(labels: [], actions: [], ids: ids) == .inMeeting, "localized toolbar IDs")
+        try check(TeamsLabels.classify(labels: [], actions: [], ids: ids.union(["prejoin-join-button"])) == .needsAttention,
+                  "pre-join ID blocks a stale toolbar")
+        try check(TeamsLabels.publicID("new-message-private") == "new-message-*" &&
+            TeamsLabels.publicID("private") == nil && !TeamsLabels.knownLabels.contains("Student Name"), "diagnostic redaction")
+
+        var join = JoinConfirmation(now: 0)
+        try check(join.observe(now: 0, screen: true, safeToPress: true, phase: nil) == .wait, "pre-join settles")
+        try check(join.observe(now: 2, screen: true, safeToPress: false, phase: nil) == .wait, "unknown media blocks Join")
+        try check(join.observe(now: 3, screen: true, safeToPress: true, phase: nil) == .press, "safe Join")
+        try check(join.observe(now: 4, screen: true, safeToPress: true, phase: .inMeeting) == .wait, "press alone cannot confirm")
+        try check(join.observe(now: 6, screen: true, safeToPress: true, phase: nil) == .press, "ignored press is retried")
+        try check(join.observe(now: 7, screen: false, safeToPress: false, phase: .inMeeting) == .wait, "transient toolbar")
+        try check(join.observe(now: 8, screen: false, safeToPress: false, phase: .inMeeting) == .confirmed(.inMeeting), "stable toolbar")
+        var delayed = JoinConfirmation(now: 0)
+        try check(delayed.observe(now: 19, screen: false, safeToPress: false, phase: .lobby) == .wait, "ignore another meeting")
+        try check(delayed.observe(now: 20, screen: false, safeToPress: false, phase: nil) == .fallback, "retry link after 20 seconds")
+        try check(delayed.observe(now: 40, screen: false, safeToPress: false, phase: nil) == .wait, "fallback only once")
+        try check(delayed.observe(now: 90, screen: false, safeToPress: false, phase: nil) == .failed, "unconfirmed join times out")
+
+        let wake = Preferences()
+        wake.Links["Filipino"] = sample
+        try check(!HostPolicy.shouldStayAwake(now: filipino.addingTimeInterval(-121), preferences: wake) &&
+                  HostPolicy.shouldStayAwake(now: filipino.addingTimeInterval(-120), preferences: wake), "idle sleep lead time")
+        wake.NoClassDates = ["2026-11-30"]
+        try check(!HostPolicy.shouldStayAwake(now: filipino, preferences: wake), "sleep normally on days off")
+        wake.NoClassDates = []
+        wake.Opened = [due.key]
+        try check(!HostPolicy.shouldStayAwake(now: filipino, preferences: wake), "release idle sleep assertion after join")
+        return "Schedule, retries, recovery, calendar, Teams links, join confirmation, privacy, idle sleep, chat and message generation passed."
     }
 
     private static func at(_ day: Date, hour: Int, minute: Int = 0) -> Date {

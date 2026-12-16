@@ -33,21 +33,52 @@ if let index = arguments.firstIndex(of: "--self-test") {
     }
 }
 
-// CI only: join, wait and post in the stand-in app (Tests/FakeTeams).
-if let index = arguments.firstIndex(of: "--teams-test"), index + 1 < arguments.count, let pid = Int32(arguments[index + 1]) {
-    guard TeamsAutomation.trusted() else { print("No Accessibility access"); exit(3) }
-    TeamsAutomation.testPID = pid
-    let teams = TeamsAutomation()
+if arguments.contains("--teams-diagnostic") {
+    print(TeamsAutomation().diagnostic(), terminator: "")
+    exit(0)
+}
+
+// Refuse to run the test against real Teams or any other desktop application.
+if let index = arguments.firstIndex(of: "--teams-test") {
+    guard arguments.count == index + 3, let pid = Int32(arguments[index + 1]), pid > 0,
+          let fixture = NSRunningApplication(processIdentifier: pid),
+          fixture.executableURL?.lastPathComponent == "FakeTeams", fixture.bundleIdentifier == nil else {
+        print("Expected the standalone FakeTeams test fixture.")
+        exit(2)
+    }
+    let scenario = arguments[index + 2]
+    let teams = TeamsAutomation(testPID: pid)
     let cancel = CancelFlag()
-    guard teams.join(again: true, cancel: cancel, open: { true }) else { print("Join was not pressed"); exit(1) }
-    var seen: [JoinPhase] = []
+    guard teams.readAccess() == true else { print("No Accessibility access to fixture"); exit(3) }
+    let joined = teams.join(again: false, cancel: cancel, open: {
+        DistributedNotificationCenter.default().post(name: .init("com.purevices.homeroom.fixture"),
+            object: String(pid), userInfo: nil, deliverImmediately: true)
+        return true
+    }, fallback: { print(teams.diagnostic()) })
+    guard case .confirmed(let initial) = joined else {
+        print("Join not confirmed: \(joined)\n\(teams.diagnostic())")
+        exit(1)
+    }
+    var seen: [JoinPhase] = [initial]
     for _ in 0..<30 where seen.last != .inMeeting {
         if let phase = teams.status(), phase != seen.last { seen.append(phase) }
-        Thread.sleep(forTimeInterval: 0.5)
+        Thread.sleep(forTimeInterval: 0.4)
     }
-    let result = teams.post("gm po, present ñ 🙏", send: true, cancel: cancel)
-    print("phases: \(seen.map(\.rawValue)), chat: \(result.rawValue)")
-    exit(seen.contains(.lobby) && seen.last == .inMeeting && result == .submitted ? 0 : 1)
+    guard seen.last == .inMeeting, teams.verifyMeetingMedia(cancel: cancel) else {
+        print("Media recheck failed: \(seen)\n\(teams.diagnostic())")
+        exit(1)
+    }
+    let message = "gm po, present ñ 🙏"
+    let result = teams.post(message, send: scenario != "draft", cancel: cancel)
+    let expected: ChatResult = scenario == "draft" ? .drafted : scenario == "occupied" ? .unconfirmed : .submitted
+    print("Scenario: \(scenario), phases: \(seen.map(\.rawValue)), chat: \(result.rawValue)")
+    let report = teams.diagnostic()
+    guard !report.contains(message), !report.contains("PRIVATE"), result == expected,
+          initial == (scenario == "lobby" ? .lobby : .inMeeting) else {
+        print(report)
+        exit(1)
+    }
+    exit(0)
 }
 
 if arguments.contains("--help") {
@@ -58,6 +89,7 @@ if arguments.contains("--help") {
       Homeroom                 Open the dashboard and start auto-join
       Homeroom --tray          Start in the menu bar without opening the window
       Homeroom --self-test [file]  Run the headless checks and exit
+      Homeroom --teams-diagnostic  Print a read-only Teams access report
       Homeroom --version       Print the version
 
     The manual edition opens its dashboard directly.

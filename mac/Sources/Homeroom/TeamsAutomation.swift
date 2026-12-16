@@ -3,6 +3,7 @@ import ApplicationServices
 import HomeroomCore
 
 enum ChatResult: String { case drafted, submitted, unconfirmed }
+enum JoinResult: Equatable { case confirmed(JoinPhase), noAccess, unconfirmed }
 
 final class CancelFlag {
     private let lock = NSLock()
@@ -16,8 +17,10 @@ final class CancelFlag {
 /// so run it on one serial background queue.
 final class TeamsAutomation {
     /// The test drives a stand-in app instead of Teams.
-    static var testPID: pid_t?
-    private static let bundles = ["com.microsoft.teams2", "com.microsoft.teams"]
+    private let testPID: pid_t?
+    init(testPID: pid_t? = nil) { self.testPID = testPID }
+
+    static let bundles = ["com.microsoft.teams2", "com.microsoft.teams"]
     private static let buttonRoles: Set<String> = [
         "AXButton", "AXCheckBox", "AXMenuButton", "AXPopUpButton", "AXRadioButton", "AXSwitch", "AXToggle"
     ]
@@ -35,27 +38,46 @@ final class TeamsAutomation {
     }
 
     private var meeting: AXUIElement?
+    private var candidate: AXUIElement?
+    private var missingScans = 0
     /// Windows that were open before Join: never mistaken for the meeting.
     private var earlier: [AXUIElement] = []
 
     static func trusted(prompt: Bool = false) -> Bool {
-        prompt ? AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) : AXIsProcessTrusted()
+        prompt ? AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) : AXIsProcessTrusted()
     }
 
     // MARK: - Reading Teams
 
-    private func apps() -> [AXUIElement] {
-        let pids = Self.testPID.map { [$0] } ?? Self.bundles
-            .flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
-            .map(\.processIdentifier)
-        return pids.map { pid in
-            let app = AXUIElementCreateApplication(pid)
+    private var running: [NSRunningApplication] {
+        if let testPID { return [NSRunningApplication(processIdentifier: testPID)].compactMap { $0 } }
+        return Self.bundles.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
+    }
+
+    private func apps(prepare: Bool = true) -> [AXUIElement] {
+        running.map { process in
+            let app = AXUIElementCreateApplication(process.processIdentifier)
             AXUIElementSetMessagingTimeout(app, 2)
-            // Chromium builds its accessibility tree only when asked.
-            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-            AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+            if prepare {
+                // Chromium builds its accessibility tree only when asked.
+                AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+                AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+            }
             return app
         }
+    }
+
+    /// A per-app grant can differ from the global flag. A missing or still-starting
+    /// Teams app is inconclusive. Only a failed permission check means denied.
+    func readAccess() -> Bool? {
+        var denied = false
+        for app in apps(prepare: false) {
+            var value: CFTypeRef?
+            let result = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+            if result == .success { return true }
+            if result == .apiDisabled { denied = true }
+        }
+        return denied ? false : nil
     }
 
     private func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
@@ -72,38 +94,39 @@ final class TeamsAutomation {
         return AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value) == .invalidUIElement
     }
 
-    private func scan(_ root: AXUIElement) -> [Node] {
+    private func scan(_ root: AXUIElement, cancel: CancelFlag? = nil, diagnostic: Bool = false) -> [Node] {
         let wanted = [
-            kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute,
-            kAXEnabledAttribute, "AXDOMIdentifier", kAXChildrenAttribute
+            kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, diagnostic ? kAXRoleAttribute : kAXValueAttribute,
+            kAXEnabledAttribute, "AXDOMIdentifier", kAXChildrenAttribute, kAXIdentifierAttribute, kAXHelpAttribute
         ] as CFArray
         let deadline = Date().addingTimeInterval(6)
         var nodes: [Node] = []
         var queue = [root]
         var index = 0
-        while index < queue.count, index < 20_000, Date() < deadline {
+        while index < queue.count, index < 20_000, Date() < deadline, cancel?.isCancelled != true {
             let element = queue[index]
             index += 1
             var raw: CFArray?
             guard AXUIElementCopyMultipleAttributeValues(element, wanted, AXCopyMultipleAttributeOptions(), &raw) == .success,
-                  let values = raw as? [AnyObject], values.count == 7 else { continue }
+                  let values = raw as? [AnyObject], values.count == 9 else { continue }
             let role = values[0] as? String ?? ""
             nodes.append(Node(
                 element: element,
                 role: role,
-                labels: [values[1], values[2], values[3]].compactMap { $0 as? String }
+                labels: [values[1], values[2], values[3], values[8]].compactMap { $0 as? String }
                     .map(TeamsLabels.normalize).filter { !$0.isEmpty },
                 value: values[3],
                 enabled: values[4] as? Bool ?? true,
-                domID: values[5] as? String ?? ""
+                domID: values[5] as? String ?? values[7] as? String ?? ""
             ))
             if role != "AXStaticText", let children = values[6] as? [AXUIElement] { queue.append(contentsOf: children) }
         }
         return nodes
     }
 
-    private func find(_ nodes: [Node], _ list: [String]) -> Node? {
-        nodes.first { $0.isButton && $0.matches(list) }
+    private func find(_ nodes: [Node], _ list: [String], id: String? = nil) -> Node? {
+        if let id, let target = nodes.first(where: { $0.isButton && $0.domID == id }) { return target }
+        return nodes.first { $0.isButton && $0.matches(list) }
     }
 
     private func press(_ node: Node) -> Bool {
@@ -111,77 +134,203 @@ final class TeamsAutomation {
     }
 
     private func classify(_ nodes: [Node]) -> JoinPhase? {
-        TeamsLabels.classify(
-            labels: Set(nodes.flatMap(\.labels)),
-            actions: Set(nodes.filter { $0.isButton && $0.enabled }.flatMap(\.labels))
+        let buttons = nodes.filter(\.isButton)
+        return TeamsLabels.classify(
+            labels: Set(nodes.filter { $0.role == "AXStaticText" || $0.isButton }.flatMap(\.labels)),
+            actions: Set(buttons.filter { $0.enabled || $0.matches(TeamsLabels.join) }.flatMap(\.labels)),
+            ids: Set(buttons.map(\.domID))
         )
     }
 
-    /// The meeting's phase, or nil when Teams shows nothing certain.
-    func status() -> JoinPhase? {
-        if let meeting, !isGone(meeting) { return classify(scan(meeting)) }
-        // Teams can move the call to a new window after Join.
-        for window in windows() where !earlier.contains(where: { CFEqual($0, window) }) {
-            let phase = classify(scan(window))
-            if phase == .inMeeting || phase == .lobby {
-                meeting = window
-                return phase
+    /// Read-only, deliberately restricted to fixed UI vocabulary. Never save
+    /// window titles, arbitrary identifiers, message values, links or screenshots.
+    func diagnostic() -> String {
+        var lines = [
+            "Homeroom \(AppIdentity.version)",
+            "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+            "Global Accessibility: \(Self.trusted())",
+            "Teams window access: \(readAccess().map { $0 ? "allowed" : "denied" } ?? "unknown")",
+            "Teams processes: \(running.count)"
+        ]
+        for process in running {
+            let version = process.bundleURL.flatMap { Bundle(url: $0) }?
+                .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+            lines.append("Teams version: " + version.filter { $0.isNumber || $0 == "." })
+        }
+        let windows = apps(prepare: false).flatMap { attribute($0, kAXWindowsAttribute) as? [AXUIElement] ?? [] }
+        lines.append("Windows: \(windows.count)")
+        for (i, window) in windows.enumerated() {
+            let nodes = scan(window, diagnostic: true)
+            let controls = nodes.filter { $0.isButton || ["AXTextArea", "AXTextField"].contains($0.role) }
+            lines.append("Window \(i + 1), controls: \(controls.count)")
+            for node in controls {
+                let labels = node.isButton ? node.labels.filter(TeamsLabels.knownLabels.contains) : []
+                let id = TeamsLabels.publicID(node.domID)
+                guard id != nil || !labels.isEmpty else { continue }
+                lines.append(([node.role, id ?? "-", node.enabled ? "enabled" : "disabled"] + labels).joined(separator: " "))
             }
         }
-        return .ended
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// A replacement call window must be new, unambiguous, and show positive evidence.
+    private func replacement(_ windows: [AXUIElement], except: AXUIElement?, cancel: CancelFlag? = nil) -> (AXUIElement, JoinPhase)? {
+        var result: (AXUIElement, JoinPhase)?
+        for window in windows {
+            if let except, CFEqual(except, window) { continue }
+            if earlier.contains(where: { CFEqual($0, window) }) { continue }
+            let phase = classify(scan(window, cancel: cancel))
+            guard phase == .lobby || phase == .inMeeting, let phase else { continue }
+            guard result == nil else { return nil }
+            result = (window, phase)
+        }
+        return result
+    }
+
+    /// One missing window is inconclusive. A Space change or window handoff
+    /// should not end the call or cause a second chat attempt.
+    func status() -> JoinPhase? {
+        guard let current = meeting else { return nil }
+        let gone = isGone(current)
+        if !gone, let phase = classify(scan(current)) {
+            missingScans = 0
+            return phase
+        }
+        if let (window, phase) = replacement(windows(), except: current) {
+            meeting = window
+            missingScans = 0
+            return phase
+        }
+        missingScans += 1
+        if missingScans == 2, let app = running.first, !app.isActive {
+            _ = app.activate(options: [])
+        }
+        if missingScans >= 3 && (running.isEmpty || (gone && readAccess() == true)) { return .ended }
+        return nil
     }
 
     // MARK: - Joining
 
-    /// Opens the meeting with `open`, then presses Join once mic and camera are off.
-    /// `again` is a retry of the same link, when a pre-join screen may already be waiting.
-    func join(again: Bool, cancel: CancelFlag, open: () -> Bool) -> Bool {
+    /// The same pre-join window may remain after an ignored press. Never adopt
+    /// an unrelated window that was already waiting before this link opened.
+    func join(again: Bool, cancel: CancelFlag, open: () -> Bool, fallback: () -> Void) -> JoinResult {
         meeting = nil
+        missingScans = 0
+        if !again { candidate = nil }
         earlier = windows()
-        let waiting = again ? [] : earlier.compactMap { find(scan($0), TeamsLabels.join)?.element }
-        guard !cancel.isCancelled, open() else { return false }
+        let excluded = earlier.filter { window in
+            if let candidate, CFEqual(window, candidate) { return false }
+            return joinButton(scan(window, cancel: cancel)) != nil
+        }
+        guard !cancel.isCancelled, open() else { return .unconfirmed }
 
-        let deadline = Date().addingTimeInterval(90) // a cold Teams start on an older Mac is slow
-        var seen: [String] = []
-        while Date() < deadline, !cancel.isCancelled {
-            for window in windows() {
-                let nodes = scan(window)
-                guard let join = find(nodes, TeamsLabels.join),
-                      !waiting.contains(where: { CFEqual($0, join.element) }) else { continue }
-                seen = nodes.filter(\.isButton).flatMap(\.labels)
-                // Re-read changed controls on a later pass before pressing Join.
-                guard isOff(nodes, TeamsLabels.cameraNames, TeamsLabels.cameraOff, TeamsLabels.cameraOn),
-                      noAudio(nodes) || isOff(nodes, TeamsLabels.micNames, TeamsLabels.micOff, TeamsLabels.micOn),
-                      join.enabled, !cancel.isCancelled else { continue }
-                if press(join) {
-                    meeting = window
-                    return true
+        let clock = { ProcessInfo.processInfo.systemUptime }
+        var attempt = JoinConfirmation(now: clock())
+        var lastPhaseWindow: AXUIElement?
+        var noAccessSince: TimeInterval?
+        while !cancel.isCancelled {
+            let current = windows()
+            if current.isEmpty && (readAccess() ?? Self.trusted()) == false {
+                if noAccessSince == nil { noAccessSince = clock() }
+                if clock() - (noAccessSince ?? clock()) >= 5 { return .noAccess }
+            } else { noAccessSince = nil }
+
+            var screen: Node?
+            var safe = false
+            var observed: JoinPhase?
+            var owner: AXUIElement?
+            if let target = candidate, current.contains(where: { CFEqual($0, target) }) {
+                let nodes = scan(target, cancel: cancel)
+                screen = joinButton(nodes)
+                if screen != nil {
+                    safe = mediaOff(nodes, cancel: cancel)
+                } else if attempt.hasPressed {
+                    observed = classify(nodes)
+                    owner = target
+                }
+            } else if !attempt.hasPressed {
+                candidate = nil
+                for window in current where !excluded.contains(where: { CFEqual($0, window) }) {
+                    let nodes = scan(window, cancel: cancel)
+                    guard let button = joinButton(nodes) else { continue }
+                    guard candidate == nil else { return .unconfirmed }
+                    candidate = window
+                    screen = button
                 }
             }
-            Thread.sleep(forTimeInterval: 0.5)
+            if attempt.hasPressed, screen == nil, observed == nil,
+               let (window, phase) = replacement(current, except: candidate, cancel: cancel) {
+                owner = window
+                observed = phase
+            }
+            if let owner, let lastPhaseWindow, !CFEqual(owner, lastPhaseWindow) {
+                observed = nil // require consecutive reads from a single window
+            }
+            lastPhaseWindow = owner
+            guard !cancel.isCancelled else { break }
+            switch attempt.observe(now: clock(), screen: screen != nil,
+                                   safeToPress: safe && screen?.enabled == true, phase: observed) {
+            case .press:
+                guard let screen, press(screen) else { return .unconfirmed }
+            case .confirmed(let phase):
+                guard let owner else { return .unconfirmed }
+                meeting = owner
+                candidate = nil
+                return .confirmed(phase)
+            case .fallback:
+                fallback()
+            case .failed:
+                Log.warn("Teams did not confirm joining. Use Save Teams diagnostic from the bell menu.")
+                return .unconfirmed
+            case .wait:
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.4)
         }
-        if !cancel.isCancelled {
-            Log.warn("Teams did not present a joinable screen. Buttons seen: \(seen.prefix(40).joined(separator: " | "))")
-        }
-        return false
+        return .unconfirmed
     }
 
-    /// True when the device is already off. Otherwise switches it off and returns false, so the next
-    /// pass re-reads the screen. Join is never pressed while this is unsure.
-    private func isOff(_ nodes: [Node], _ names: [String], _ off: [String], _ on: [String]) -> Bool {
-        if find(nodes, off) != nil { return true }
-        if let action = find(nodes, on) {
-            if action.enabled { _ = press(action) }
-            return false
+    private func joinButton(_ nodes: [Node]) -> Node? {
+        find(nodes, TeamsLabels.join, id: TeamsLabels.joinID)
+    }
+
+    /// State must be known on a fresh scan after a change. An ID alone never
+    /// implies off. A disabled control or conflicting labels cannot be toggled.
+    private func isOff(_ nodes: [Node], id: String, names: [String], off: [String], on: [String], cancel: CancelFlag) -> Bool {
+        let byID = nodes.filter { $0.isButton && $0.domID == id }
+        let choices = byID.isEmpty ? nodes.filter { $0.isButton && $0.matches(names + off + on) } : byID
+        guard choices.count == 1, let toggle = choices.first, !cancel.isCancelled else { return false }
+        let saysOff = toggle.matches(off)
+        let saysOn = toggle.matches(on)
+        guard !saysOn || !saysOff else { return false }
+        if saysOff { return true }
+        if !saysOn {
+            guard ["AXCheckBox", "AXSwitch", "AXToggle"].contains(toggle.role),
+                  let isOn = toggle.isOn else { return false }
+            if !isOn { return true }
         }
-        guard let toggle = nodes.first(where: { $0.isButton && $0.isOn != nil && $0.matches(names) }) else { return false }
-        if toggle.isOn == false { return true }
         if toggle.enabled { _ = press(toggle) }
         return false
     }
 
-    private func noAudio(_ nodes: [Node]) -> Bool {
-        nodes.contains { $0.role == "AXRadioButton" && $0.isOn == true && $0.matches(TeamsLabels.noAudio) }
+    private func mediaOff(_ nodes: [Node], cancel: CancelFlag) -> Bool {
+        let camera = isOff(nodes, id: TeamsLabels.cameraID, names: TeamsLabels.cameraNames,
+                           off: TeamsLabels.cameraOff, on: TeamsLabels.cameraOn, cancel: cancel)
+        let noAudio = nodes.contains { $0.role == "AXRadioButton" && $0.isOn == true && $0.matches(TeamsLabels.noAudio) }
+        let mic = noAudio || isOff(nodes, id: TeamsLabels.micID, names: TeamsLabels.micNames,
+                                   off: TeamsLabels.micOff, on: TeamsLabels.micOn, cancel: cancel)
+        return camera && mic
+    }
+
+    /// Check again once when admitted. After that, leave manual changes alone.
+    func verifyMeetingMedia(cancel: CancelFlag) -> Bool {
+        guard let meeting else { return false }
+        for _ in 0..<5 where !cancel.isCancelled {
+            let nodes = scan(meeting, cancel: cancel)
+            if classify(nodes) == .inMeeting, mediaOff(nodes, cancel: cancel) { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
     }
 
     // MARK: - Meeting chat
