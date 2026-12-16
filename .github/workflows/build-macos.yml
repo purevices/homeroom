@@ -33,13 +33,9 @@ jobs:
         with:
           node-version: "24"
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
       - name: Install dashboard dependencies
         working-directory: Homeroom
-        run: bun install --frozen-lockfile
+        run: npm ci --no-audit --no-fund
 
       - name: Stage private meeting links
         id: links
@@ -92,19 +88,10 @@ jobs:
           fi
           bash mac/scripts/build-macos.sh "${args[@]}"
 
-      - name: Build manual DMG
-        shell: bash
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          ARCH: ${{ steps.meta.outputs.arch }}
-          BUILD_NUMBER: ${{ github.run_number }}
+      - name: Build the stand-in for Teams
         run: |
-          set -euo pipefail
-          args=(--manual --skip-dashboard --version "$VERSION" --build-number "$BUILD_NUMBER" --arch "$ARCH")
-          if [[ "${{ steps.links.outputs.include }}" == "1" ]]; then
-            args+=(--include-meeting-links)
-          fi
-          bash mac/scripts/build-macos.sh "${args[@]}"
+          swift build --package-path mac --scratch-path /tmp/fake -c release --product FakeTeams --arch arm64 --arch x86_64
+          cp "$(find /tmp/fake -name FakeTeams -type f -perm +111 | head -1)" dist/releases/FakeTeams
 
       - name: Upload installers
         uses: actions/upload-artifact@v4
@@ -113,24 +100,40 @@ jobs:
           path: |
             dist/releases/**/*.dmg
             dist/releases/**/*.sha256
+            dist/releases/FakeTeams
           if-no-files-found: error
 
-      - name: Publish GitHub release
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+  # The same DMG on an Intel Mac and on older and newer Apple silicon.
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          name: Homeroom ${{ steps.meta.outputs.version }} for macOS
-          body: |
-            Homeroom for macOS, automatic and manual editions (universal build unless
-            another architecture was selected when the workflow was started).
-
-            These builds are not signed or notarized. After dragging Homeroom to
-            Applications, Control-click it and choose **Open** the first time, or allow
-            it under **System Settings > Privacy & Security**.
-
-            See the README in the repository for setup, Start at login, and the
-            differences between the automatic menu-bar edition and the manual edition.
-          files: |
-            dist/releases/**/*.dmg
-            dist/releases/**/*.sha256
-          fail_on_unmatched_files: true
+          path: dl
+          merge-multiple: true
+      - name: Install, self-test, join and post in the stand-in
+        run: |
+          set -eu
+          hdiutil attach -nobrowse -mountpoint /tmp/dmg "$(find dl -name '*.dmg' | head -1)" >/dev/null
+          cp -R /tmp/dmg/Homeroom.app /Applications/
+          app=/Applications/Homeroom.app/Contents/MacOS/Homeroom
+          lipo -archs "$app"
+          "$app" --self-test
+          fake=$(find dl -name FakeTeams | head -1); chmod +x "$fake"
+          "$fake" & sleep 4
+          "$app" --teams-test $! || code=$?
+          screencapture -x fake.png || true
+          kill %1 || true
+          ("$app" & sleep 12; screencapture -x app.png || true; kill $! || true)
+          [[ "${code:-0}" == 0 ]]
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.os }}
+          path: "*.png"

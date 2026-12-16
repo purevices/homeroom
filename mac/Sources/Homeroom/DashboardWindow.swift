@@ -9,6 +9,11 @@ protocol DashboardHost: AnyObject {
     func setAutoJoin(_ enabled: Bool)
     func setStartup(_ enabled: Bool)
     func saveChat(mode: String, message: String, subject: String)
+    func setMessageStyle(_ style: String)
+    func shuffleSamples()
+    func saveLink(_ subject: String, url: String, id: String?)
+    func clearError()
+    func installUpdate(_ url: String)
     func joinClass(_ subject: String)
     func practice(_ url: String)
     func requestQuit()
@@ -412,6 +417,16 @@ final class DashboardWindowController: NSWindowController, WKScriptMessageHandle
                 message: body["value"] as? String ?? "",
                 subject: body["subject"] as? String ?? ""
             )
+        case "setMessageStyle":
+            host?.setMessageStyle(body["value"] as? String ?? "")
+        case "shuffleSamples":
+            host?.shuffleSamples()
+        case "saveLink":
+            host?.saveLink(body["subject"] as? String ?? "", url: body["value"] as? String ?? "", id: body["id"] as? String)
+        case "clearError":
+            host?.clearError()
+        case "installUpdate":
+            host?.installUpdate(body["value"] as? String ?? "")
         case "joinClass":
             if let subject = body["value"] as? String {
                 host?.joinClass(subject)

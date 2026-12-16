@@ -17,6 +17,8 @@ public final class Preferences: Codable {
     public var DraftChatOnly: Bool
     public var ChatMessage: String
     public var SubjectMessages: [String: String]
+    public var MessageStyle: String
+    public var RecentMessages: [String]
     public var CatchUpMinutes: Int
     public var Links: [String: String]
     public var Opened: [String]
@@ -33,6 +35,8 @@ public final class Preferences: Codable {
         DraftChatOnly = false
         ChatMessage = "present po"
         SubjectMessages = [:]
+        MessageStyle = "Generated"
+        RecentMessages = []
         CatchUpMinutes = Schedule.defaultCatchUpMinutes
         Links = [:]
         Opened = []
@@ -50,6 +54,8 @@ public final class Preferences: Codable {
         case DraftChatOnly
         case ChatMessage
         case SubjectMessages
+        case MessageStyle
+        case RecentMessages
         case CatchUpMinutes
         case Links
         case Opened
@@ -68,6 +74,8 @@ public final class Preferences: Codable {
         DraftChatOnly = (try? container.decode(Bool.self, forKey: .DraftChatOnly)) ?? false
         ChatMessage = (try? container.decode(String.self, forKey: .ChatMessage)) ?? "present po"
         SubjectMessages = (try? container.decode([String: String].self, forKey: .SubjectMessages)) ?? [:]
+        MessageStyle = (try? container.decode(String.self, forKey: .MessageStyle)) ?? "Generated"
+        RecentMessages = (try? container.decode([String].self, forKey: .RecentMessages)) ?? []
         CatchUpMinutes = (try? container.decode(Int.self, forKey: .CatchUpMinutes)) ?? Schedule.defaultCatchUpMinutes
         Links = (try? container.decode([String: String].self, forKey: .Links)) ?? [:]
         Opened = (try? container.decode([String].self, forKey: .Opened)) ?? []
@@ -86,6 +94,8 @@ public final class Preferences: Codable {
         try container.encode(DraftChatOnly, forKey: .DraftChatOnly)
         try container.encode(ChatMessage, forKey: .ChatMessage)
         try container.encode(SubjectMessages, forKey: .SubjectMessages)
+        try container.encode(MessageStyle, forKey: .MessageStyle)
+        try container.encode(RecentMessages, forKey: .RecentMessages)
         try container.encode(CatchUpMinutes, forKey: .CatchUpMinutes)
         try container.encode(Links, forKey: .Links)
         try container.encode(Opened, forKey: .Opened)
@@ -120,6 +130,8 @@ public final class Preferences: Codable {
 
     public func normalize() {
         SubjectMessages = SubjectMessages.filter { !$0.key.isEmpty }
+        if MessageStyle != "Custom" { MessageStyle = "Generated" }
+        RecentMessages = Array(RecentMessages.suffix(MessageGenerator.recentLimit))
         Links = Links.filter { !$0.key.isEmpty && !$0.value.isEmpty }
         if CatchUpMinutes < 1 || CatchUpMinutes > 60 {
             CatchUpMinutes = Schedule.defaultCatchUpMinutes

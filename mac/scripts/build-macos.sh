@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Build the native macOS edition and a drag-to-Applications DMG.
-# Run this on macOS 14 or later with Xcode Command Line Tools installed.
+# Run this on macOS 14 or later (the app itself runs on 12 or later) with Xcode Command Line Tools installed.
 #
 set -euo pipefail
 
@@ -102,7 +102,7 @@ if [[ "$EDITION" == "manual" ]]; then
 else
     APP_NAME="Homeroom"
     BUNDLE_ID="com.purevices.homeroom"
-    ASSET_NAME="Homeroom-Automatic"
+    ASSET_NAME="Homeroom-Orosa"
     EDITION_DIR="automatic"
 fi
 

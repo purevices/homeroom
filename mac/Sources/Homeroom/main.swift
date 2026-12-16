@@ -33,6 +33,23 @@ if let index = arguments.firstIndex(of: "--self-test") {
     }
 }
 
+// CI only: join, wait and post in the stand-in app (Tests/FakeTeams).
+if let index = arguments.firstIndex(of: "--teams-test"), index + 1 < arguments.count, let pid = Int32(arguments[index + 1]) {
+    guard TeamsAutomation.trusted() else { print("No Accessibility access"); exit(3) }
+    TeamsAutomation.testPID = pid
+    let teams = TeamsAutomation()
+    let cancel = CancelFlag()
+    guard teams.join(again: true, cancel: cancel, open: { true }) else { print("Join was not pressed"); exit(1) }
+    var seen: [JoinPhase] = []
+    for _ in 0..<30 where seen.last != .inMeeting {
+        if let phase = teams.status(), phase != seen.last { seen.append(phase) }
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+    let result = teams.post("gm po, present ñ 🙏", send: true, cancel: cancel)
+    print("phases: \(seen.map(\.rawValue)), chat: \(result.rawValue)")
+    exit(seen.contains(.lobby) && seen.last == .inMeeting && result == .submitted ? 0 : 1)
+}
+
 if arguments.contains("--help") {
     print("""
     \(AppIdentity.name) \(AppIdentity.version)

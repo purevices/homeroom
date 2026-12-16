@@ -6,7 +6,7 @@ import type { ThemeId } from "./themes";
 import { ThemePicker } from "./ThemePicker";
 import { EffectsSettings } from "./EffectsSettings";
 import { PowerKeys } from "./PowerKeys";
-import { checkForUpdate, installUpdate, useUpdate, VERSION } from "./update";
+import { checkForUpdate, installUpdate, isMac, useUpdate, VERSION } from "./update";
 import styles from "./Pages.module.css";
 
 type Props = { desktop: DesktopState | null; theme: ThemeId; onTheme: (theme: ThemeId) => void };
@@ -63,7 +63,7 @@ export function SettingsPage({ desktop, theme, onTheme }: Props) {
             <div className={styles.update}>
               <p className={styles.updateText} role="status">
                 {update.state === "available"
-                  ? `Homeroom ${update.version} is out. Updating closes Homeroom for a moment and opens it again.`
+                  ? `Homeroom ${update.version} is out. ${isMac ? "Updating downloads it. Open it and drag Homeroom to Applications." : "Updating closes Homeroom for a moment and opens it again."}`
                   : update.state === "current"
                     ? "You have the latest version."
                     : update.state === "checking"

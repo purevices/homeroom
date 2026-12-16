@@ -216,7 +216,10 @@ export function TeamsPage({ desktop, joining, onJoin }: Props) {
               <li className={styles.fact}>
                 <CircleCheck aria-hidden />
                 <span>
-                  <strong>Keep Windows unlocked</strong> so it can click and type in Teams.
+                  <strong>
+                    Keep {desktop?.platform === "macos" ? "your Mac" : "Windows"} unlocked
+                  </strong>{" "}
+                  so it can click and type in Teams.
                 </span>
               </li>
             </ul>

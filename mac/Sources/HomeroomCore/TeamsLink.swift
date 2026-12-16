@@ -33,6 +33,12 @@ public enum TeamsLink {
         return "msteams://" + String(value.dropFirst("https://".count))
     }
 
+    /// Enough of a saved link to recognise it, without showing the whole meeting id.
+    public static func hint(_ raw: String) -> String? {
+        guard let parts = URLComponents(string: raw), let host = parts.host else { return nil }
+        return host + "/…" + String(parts.path.filter { $0.isLetter || $0.isNumber }.suffix(6))
+    }
+
     public static func validChatMessage(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, text.utf16.count <= 160 else { return false }

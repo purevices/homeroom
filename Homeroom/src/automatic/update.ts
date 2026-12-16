@@ -8,6 +8,9 @@ import { sendDesktopRequest } from "../components/classbell/desktop";
 export const VERSION = "2.2.0";
 
 const LATEST = "https://api.github.com/repos/purevices/homeroom/releases/latest";
+/** The Mac app downloads a disk image; Windows runs an installer. */
+export const isMac = /Mac/.test(navigator.userAgent);
+const INSTALLER = isMac ? ".dmg" : ".msi";
 /** Looked again this often while Homeroom runs, and when the window comes back after this long. */
 const EVERY_MS = 6 * 60 * 60_000;
 const STALE_MS = 60 * 60_000;
@@ -58,12 +61,12 @@ export async function checkForUpdate() {
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
     const release = (await response.json()) as Release;
     const version = (release.tag_name ?? "").replace(/^v/i, "");
-    const msi = release.assets?.find((a) => a.name?.toLowerCase().endsWith(".msi"));
-    if (version && msi?.browser_download_url && newer(version, VERSION))
+    const file = release.assets?.find((a) => a.name?.toLowerCase().endsWith(INSTALLER));
+    if (version && file?.browser_download_url && newer(version, VERSION))
       set({
         state: "available",
         version,
-        url: msi.browser_download_url,
+        url: file.browser_download_url,
         notes: release.body ?? "",
       });
     else set({ state: "current" });

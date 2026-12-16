@@ -2,7 +2,7 @@ import AppKit
 import HomeroomCore
 
 /// The automatic edition's coordinator: schedule ticker, menu-bar item, Teams
-/// hand-off, and dashboard bridge. The manual edition reuses the same window
+/// automation (or a plain hand-off without Accessibility access), and dashboard bridge. The manual edition reuses the same window
 /// and bridge but keeps the app in the Dock and quits when its window closes.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, DashboardHost {
     private let manual = AppIdentity.isManual
@@ -29,6 +29,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
     private var joinInFlight = false
     private var missingLinkKey: String?
     private var manualStatus: String?
+
+    // Teams automation: every call runs on teamsQueue, results come back on the main queue.
+    private let teams = TeamsAutomation()
+    private let teamsQueue = DispatchQueue(label: "homeroom.teams", qos: .userInitiated)
+    private let tracker = MeetingTracker()
+    private var tracking = false
+    private var scanning = false
+    private var scanAfter = Date.distantPast
+    private var phaseChangedAt = Date.distantPast
+    /// Bumped whenever the meeting changes, so late results are dropped.
+    private var generation = 0
+    private var joinCancel: CancelFlag?
+    private var joinScheduled = false
+    private var chatCancel: CancelFlag?
+    private var chatDetail: String?
+    private var lastJoinURL: String?
+    private var settingsErrorScope = "general"
+    private var linkResult: [String: Any]?
+    private lazy var chatSamples = MessageGenerator.samples(now: Date())
 
     // MARK: - Lifecycle
 
@@ -65,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
         configureStatusItem()
         refreshStatusItem()
         Notifier.shared.requestAuthorization()
+        if !TeamsAutomation.trusted(prompt: true) { Log.warn("No Accessibility access: Teams opens, but Join isn't pressed.") }
         Log.info("Starting \(AppIdentity.name) (auto-join \(preferences.AutoJoin)).")
         startTimer()
         startActivity()
@@ -75,6 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        joinCancel?.cancel()
+        chatCancel?.cancel()
         timer?.invalidate()
         timer = nil
         if let activity {
@@ -160,6 +182,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
             }
         }
 
+        if let joinCancel {
+            if HostPolicy.shouldCancelJoinAtEnd(now: now, period: meetingPeriod, joiningScheduled: joinScheduled) { joinCancel.cancel() }
+            return
+        }
+        if tracking {
+            pollMeeting(now)
+            return
+        }
+        if phase == .ended || (lastJoinURL != nil && phase == .needsAttention) {
+            let over = meetingPeriod.map { now >= $0.end } ?? true
+            if over && now >= phaseChangedAt.addingTimeInterval(HostPolicy.meetingEndGrace) { clearMeeting() }
+            return
+        }
+
         if let meetingClearAt {
             if now >= meetingClearAt { clearMeeting() }
         } else if let period = meetingPeriod, now >= period.end.addingTimeInterval(120) {
@@ -173,8 +209,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
             return
         }
         guard !joinInFlight else { return }
+        if TeamsAutomation.trusted() {
+            automatedJoin(url: url, scheduled: scheduled, period: period)
+            return
+        }
 
         let now = Date()
+        lastJoinURL = nil
         joinInFlight = true
         defer {
             joinInFlight = false
@@ -226,6 +267,107 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
         }
     }
 
+    /// Opens the meeting, turns mic and camera off, presses Join, then follows the meeting.
+    private func automatedJoin(url: String, scheduled: Bool, period: Period?) {
+        let now = Date()
+        let again = lastJoinURL == url && (phase == .needsAttention || phase == .opening)
+        clearMeeting()
+        joinInFlight = true
+        meetingPeriod = period
+        browserURL = url
+        lastJoinURL = url
+        joinScheduled = scheduled
+        let counts = period.map { $0.start > .distantPast && $0.end > now } ?? false
+        let attempt = counts ? scheduler.recordAttempt(period, now: now) : 0
+        let label = period?.subject ?? "Practice"
+        setPhase(.opening)
+        Log.info("Joining \(label) (\(scheduled ? "scheduled" : "manual"), attempt \(attempt)) \(Log.redact(url) ?? "")")
+
+        let cancel = CancelFlag()
+        joinCancel = cancel
+        teamsQueue.async { [weak self] in
+            guard let self else { return }
+            let requested = self.teams.join(again: again, cancel: cancel) {
+                DispatchQueue.main.sync { self.openInTeams(url) || self.openInBrowser(url) }
+            }
+            DispatchQueue.main.async { self.joined(label, requested: requested, cancelled: cancel.isCancelled, counts: counts) }
+        }
+        dashboard?.refreshState()
+    }
+
+    private func joined(_ label: String, requested: Bool, cancelled: Bool, counts: Bool) {
+        joinInFlight = false
+        joinCancel = nil
+        if requested {
+            tracking = true
+            tracker.begin(Date())
+            if counts { record(meetingPeriod) }
+            Log.info("Teams join requested for \(label).")
+            setPhase(.connecting)
+            notify("\(label) · Join requested", body: "Mic and camera are off.")
+        } else if cancelled {
+            clearMeeting()
+        } else {
+            setPhase(.needsAttention)
+        }
+        dashboard?.refreshState()
+    }
+
+    private func pollMeeting(_ now: Date) {
+        guard !scanning, now >= scanAfter else { return }
+        scanning = true
+        let current = generation
+        teamsQueue.async { [weak self] in
+            guard let self else { return }
+            let seen = self.teams.status()
+            DispatchQueue.main.async {
+                self.scanning = false
+                guard current == self.generation, self.tracking else { return }
+                self.scanAfter = Date().addingTimeInterval(2)
+                if seen == .ended { self.tracking = false }
+                if let next = self.tracker.observe(seen, now: Date()) { self.setPhase(next) }
+                self.dashboard?.refreshState()
+            }
+        }
+    }
+
+    /// One line per class, once Teams shows we are in the meeting. Practice runs never post.
+    private func startChat() {
+        guard let period = meetingPeriod, let subject = period.subject, period.start > .distantPast,
+              preferences.chatMode != .off, chatCancel == nil, Date() < period.end else { return }
+        do {
+            guard try store.reserveChatAttempt(preferences, period) else { return }
+        } catch {
+            Log.error("Reserve chat attempt", error)
+            chatDetail = "Couldn't save the chat attempt"
+            return
+        }
+        let send = preferences.chatMode == .autoSend
+        var message = preferences.message(for: subject)
+        if preferences.MessageStyle != "Custom" {
+            message = MessageGenerator.next(subject, now: Date(), recent: preferences.RecentMessages)
+            preferences.RecentMessages = Array((preferences.RecentMessages + [message]).suffix(MessageGenerator.recentLimit))
+            do { try store.save(preferences) } catch { Log.error("Save recent chat lines", error) }
+        }
+        let cancel = CancelFlag()
+        chatCancel = cancel
+        chatDetail = send ? "Posting to meeting chat" : "Preparing a draft"
+        let current = generation
+        teamsQueue.async { [weak self] in
+            guard let self else { return }
+            let result = self.teams.post(message, send: send, cancel: cancel)
+            DispatchQueue.main.async {
+                Log.info("Meeting chat result: \(result.rawValue).")
+                guard current == self.generation else { return }
+                self.chatCancel = nil
+                self.chatDetail = result == .submitted ? "Message sent" : result == .drafted ? "Draft ready in Teams chat" : "Check Teams chat"
+                self.notify(self.statusText)
+                self.refreshStatusItem()
+                self.dashboard?.refreshState()
+            }
+        }
+    }
+
     private func manualJoin(subject: String?, url: String) {
         guard !joinInFlight else { return }
         joinInFlight = true
@@ -265,6 +407,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
         meetingPeriod = nil
         phase = nil
         meetingClearAt = nil
+        generation += 1
+        tracking = false
+        tracker.reset()
+        scanAfter = .distantPast
+        chatCancel?.cancel()
+        chatCancel = nil
+        chatDetail = nil
         refreshStatusItem()
         dashboard?.refreshState()
     }
@@ -272,8 +421,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
     private func setPhase(_ state: JoinPhase) {
         guard phase != state else { return }
         phase = state
+        phaseChangedAt = Date()
         Log.info("Phase \(state.rawValue) for \(meetingPeriod?.subject ?? "Practice").")
         refreshStatusItem()
+        if state == .inMeeting && tracking { startChat() }
 
         if state == .needsAttention {
             guard Date() >= attentionNoticeAt.addingTimeInterval(60) else { return }
@@ -288,7 +439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
         case .opening: return "\(subject) · Opening Teams"
         case .connecting: return "\(subject) · Join requested"
         case .lobby: return "\(subject) · Waiting in the lobby"
-        case .inMeeting: return "\(subject) · In meeting"
+        case .inMeeting: return "\(subject) · In meeting" + (chatDetail.map { " · \($0)" } ?? "")
         case .needsAttention: return "\(subject) · Check Teams"
         case .ended: return "\(subject) · Meeting ended"
         default: return "No active meeting"
@@ -359,7 +510,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
             "platform": "macos",
             "autoJoin": manual ? false : preferences.AutoJoin,
             "startup": manual ? false : startupEnabled,
-            "chatAvailable": false,
+            "chatAvailable": !manual,
+            "messageStyle": preferences.MessageStyle,
+            "chatSamples": chatSamples,
+            "linkHints": preferences.Links.compactMapValues { TeamsLink.valid($0) ? TeamsLink.hint($0) : nil },
+            "catchUpMinutes": preferences.CatchUpMinutes,
+            "linkResult": linkResult ?? NSNull(),
             "chatMode": preferences.chatMode.rawValue,
             "chatMessage": preferences.ChatMessage,
             "subjectMessages": preferences.SubjectMessages,
@@ -376,8 +532,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
                 state["status"] = NSNull()
             }
         } else {
-            state["status"] = phase != nil ? statusText : NSNull()
+            state["status"] = phase != nil ? statusText : TeamsAutomation.trusted() ? NSNull() : accessMessage
         }
+        state["settingsErrorScope"] = settingsError == nil ? "general" : settingsErrorScope
         if let settingsError {
             if settingsError == startupApprovalMessage && LoginItem.isEnabled {
                 self.settingsError = nil
@@ -385,6 +542,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
             } else {
                 state["settingsError"] = settingsError
             }
+        } else if !manual && !TeamsAutomation.trusted() {
+            state["settingsError"] = accessMessage
         } else if !manual && LoginItem.requiresApproval {
             state["settingsError"] = startupApprovalMessage
         } else {
@@ -393,12 +552,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
         return state
     }
 
+    private var accessMessage: String {
+        "To let \(AppIdentity.name) press Join, turn it on in Privacy & Security > Accessibility."
+    }
+
     private var startupApprovalMessage: String {
         "Allow \(AppIdentity.name) in System Settings > General > Login Items."
     }
 
     func setAutoJoin(_ enabled: Bool) {
         guard !manual, settingsAvailable, preferences.AutoJoin != enabled else { return }
+        settingsErrorScope = "general"
+        if !enabled && joinScheduled { joinCancel?.cancel() }
         preferences.AutoJoin = enabled
         do {
             try store.save(preferences)
@@ -428,6 +593,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
 
     func setStartup(_ enabled: Bool) {
         guard !manual, settingsAvailable else { return }
+        settingsErrorScope = "general"
         if enabled && !AppIdentity.isInApplications {
             settingsError = "Move \(AppIdentity.name) to Applications before turning on Start at login."
             notify(
@@ -461,10 +627,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
     }
 
     func saveChat(mode: String, message: String, subject: String) {
-        // The macOS edition does not automate Teams chat yet; the dashboard
-        // hides these controls when `chatAvailable` is false.
-        settingsError = "Meeting chat automation is available in the Windows edition only."
-        dashboard?.refreshState()
+        let clears = !subject.isEmpty && message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard settingsAvailable, let choice = MeetingChatMode(rawValue: mode),
+              subject.isEmpty || Schedule.subjects.contains(subject),
+              clears || TeamsLink.validChatMessage(message) else {
+            fail("chat", "Choose a chat mode and enter a single-line message of up to 160 characters.")
+            return
+        }
+        savePreferences("chat", "Couldn't save your chat settings.") {
+            $0.chatMode = choice
+            if subject.isEmpty { $0.ChatMessage = message } else { $0.SubjectMessages[subject] = clears ? nil : message }
+        }
+    }
+
+    func setMessageStyle(_ style: String) {
+        guard settingsAvailable, ["Generated", "Custom"].contains(style) else { return }
+        savePreferences("chat", "Couldn't save your message style.") { $0.MessageStyle = style }
+    }
+
+    func shuffleSamples() {
+        chatSamples = MessageGenerator.samples(now: Date())
+    }
+
+    /// `id` comes back in the dashboard state with the outcome, so the page knows when to close its form.
+    func saveLink(_ subject: String, url: String, id: String?) {
+        let link = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        var saved = false
+        if settingsAvailable, Schedule.subjects.contains(subject) {
+            if TeamsLink.valid(link) {
+                saved = savePreferences("links", "Couldn't save the \(subject) link.") { $0.Links[subject] = link }
+            } else {
+                fail("links", "That isn't a Teams meeting link.")
+            }
+        }
+        if let id { linkResult = ["id": id, "ok": saved] }
+    }
+
+    func clearError() {
+        settingsError = nil
+    }
+
+    /// The Mac app isn't notarized, so it can't replace itself: the new disk image downloads in the browser.
+    func installUpdate(_ url: String) {
+        guard url.hasPrefix("https://github.com/purevices/homeroom/releases/download/"), url.hasSuffix(".dmg"),
+              let target = URL(string: url) else { return }
+        NSWorkspace.shared.open(target)
+    }
+
+    private func fail(_ scope: String, _ message: String) {
+        settingsErrorScope = scope
+        settingsError = message
+    }
+
+    @discardableResult
+    private func savePreferences(_ scope: String, _ failure: String, _ change: (Preferences) -> Void) -> Bool {
+        let before = (preferences.chatMode, preferences.ChatMessage, preferences.SubjectMessages, preferences.MessageStyle, preferences.Links)
+        change(preferences)
+        do {
+            try store.save(preferences)
+            settingsError = nil
+            return true
+        } catch {
+            Log.error("Save preferences", error)
+            (preferences.chatMode, preferences.ChatMessage, preferences.SubjectMessages, preferences.MessageStyle, preferences.Links) = before
+            fail(scope, failure)
+            return false
+        }
     }
 
     func joinClass(_ subject: String) {
@@ -543,6 +771,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
         status.isEnabled = false
         menu.addItem(status)
 
+        if !TeamsAutomation.trusted() {
+            let access = NSMenuItem(title: "Allow Homeroom to press Join…", action: #selector(allowAccessAction), keyEquivalent: "")
+            access.target = self
+            menu.addItem(access)
+        }
+
         menu.addItem(.separator())
 
         let pause = NSMenuItem(
@@ -599,6 +833,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
         let quit = NSMenuItem(title: "Exit \(AppIdentity.name)", action: #selector(quitAction), keyEquivalent: "")
         quit.target = self
         menu.addItem(quit)
+    }
+
+    @objc private func allowAccessAction() {
+        _ = TeamsAutomation.trusted(prompt: true)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func openDashboardAction() {

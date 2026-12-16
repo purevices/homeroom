@@ -215,7 +215,21 @@ public enum SelfTest {
             normalized.NoClassDates == ["2026-12-25"] &&
             normalized.EarlyDismissal["2026-12-18"] == "08:00", "preference normalization")
 
-        return "Schedule, retries, recovery, calendar, Teams links, join signals, and chat preferences passed."
+        var recent: [String] = []
+        for index in 0..<400 {
+            let line = MessageGenerator.next(Schedule.subjects[index % Schedule.subjects.count], now: filipino, recent: recent)
+            try check(TeamsLink.validChatMessage(line) && !line.contains("{s}"), "generated line is valid: \(line)")
+            try check(!recent.map(MessageGenerator.key).contains(MessageGenerator.key(line)), "no repeat of a recent line")
+            recent = Array((recent + [line]).suffix(MessageGenerator.recentLimit))
+        }
+        try check(TeamsLabels.normalize("Mute mic (⌘⇧M)") == "mute mic" && TeamsLabels.normalize("Type a message…") == "type a message", "Teams labels ignore shortcuts")
+        let toolbar: Set<String> = ["people", "raise", "leave"]
+        try check(TeamsLabels.classify(labels: toolbar, actions: toolbar) == .inMeeting, "meeting toolbar confirms attendance")
+        try check(TeamsLabels.classify(labels: ["leave"], actions: ["leave"]) == nil, "Leave alone cannot confirm attendance")
+        try check(TeamsLabels.classify(labels: ["join now"], actions: toolbar.union(["join now"])) == .needsAttention, "pre-join takes precedence")
+        try check(TeamsLabels.classify(labels: ["someone in the meeting should let you in soon"], actions: toolbar) == .lobby, "lobby message overrides toolbar")
+
+        return "Schedule, retries, recovery, calendar, Teams links, join signals, chat preferences and the message generator passed."
     }
 
     private static func at(_ day: Date, hour: Int, minute: Int = 0) -> Date {
