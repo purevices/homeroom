@@ -37,6 +37,14 @@ function chat() {
     '<button aria-label="Send (⌘Enter)" onclick="send()">s</button>';
   const e = document.getElementById('new-message-PRIVATE');
   if (scenario === 'occupied') { e.textContent = 'PRIVATE draft'; log('OCCUPIED'); }
+  if (scenario === 'paste') {
+    e.onbeforeinput = event => { if (event.inputType === 'insertText') event.preventDefault(); };
+    e.onpaste = () => log('PASTED');
+  }
+  if (scenario === 'mismatch') e.onbeforeinput = event => {
+    event.preventDefault();
+    if (!e.textContent) { e.textContent = 'PRIVATE changed text'; log('CHANGED'); }
+  };
   e.oninput = () => {
     if (scenario === 'occupied') log('OVERWROTE');
     if (e.textContent === 'gm po, present ñ 🙏' && scenario === 'draft') log('DRAFTED');
@@ -44,7 +52,7 @@ function chat() {
 }
 function send() {
   const e = document.getElementById('new-message-PRIVATE');
-  log(scenario === 'lobby' && e.textContent === 'gm po, present ñ 🙏' ? 'SUBMITTED' : 'WRONG');
+  log(['lobby', 'paste'].includes(scenario) && e.textContent === 'gm po, present ñ 🙏' ? 'SUBMITTED' : 'WRONG');
   e.textContent = '';
 }
 </script></body>
@@ -58,6 +66,13 @@ final class Events: NSObject, WKScriptMessageHandler {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
+let menu = NSMenu()
+let edit = NSMenu(title: "Edit")
+edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+let editItem = NSMenuItem()
+editItem.submenu = edit
+menu.addItem(editItem)
+app.mainMenu = menu
 let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 600, height: 500), styleMask: [.titled, .closable], backing: .buffered, defer: false)
 let web = WKWebView(frame: .zero)
 web.configuration.userContentController.add(Events(), name: "fixture")

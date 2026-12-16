@@ -387,6 +387,16 @@ final class DashboardWindowController: NSWindowController, WKScriptMessageHandle
             return
         }
 
+        if CommandLine.arguments.contains("--verify-desktop") {
+            if action == "verifyResult" {
+                let result = body["value"] as? String ?? "No result"
+                print("Dashboard verification: " + result)
+                exit(result == "ok" ? 0 : 1)
+            }
+            sendState()
+            return
+        }
+
         switch action {
         case "minimizeWindow":
             // A borderless window cannot be miniaturized by AppKit, so hide it
@@ -470,10 +480,52 @@ final class DashboardWindowController: NSWindowController, WKScriptMessageHandle
         ready = true
         updateZoom()
         sendState()
+        if CommandLine.arguments.contains("--verify-desktop") { verifyDesktop() }
         if pendingSettings {
             pendingSettings = false
             clickSettings()
         }
+    }
+
+    private func verifyDesktop() {
+        let links = (host?.dashboardState()["linkedSubjects"] as? [String])?.count ?? 0
+        let script = """
+        (async () => {
+          const report = value => window.chrome.webview.postMessage({action: 'verifyResult', value});
+          const until = async (test, label) => {
+            for (let i = 0; i < 100; ++i) {
+              if (test()) return;
+              await new Promise(resolve => setTimeout(resolve, 75));
+            }
+            throw new Error(label);
+          };
+          const q = selector => document.querySelector(selector);
+          const open = page => q('nav[aria-label="Pages"] button[aria-label="' + page + '"]').click();
+          try {
+            await until(() => q('[data-linked-subjects]') && q('main > header'), 'host state');
+            await until(() => q('[data-linked-subjects]')?.dataset.linkedSubjects === '\(links)', 'meeting links');
+            await until(() => Array.from(document.fonts).some(f => f.family === 'Inter' && f.status === 'loaded'), 'Inter');
+            if (document.documentElement.scrollWidth > innerWidth + 1) throw new Error('sideways scroll');
+            for (let day = 0; day < 5; ++day) {
+              const before = q('main h1')?.textContent;
+              q('main [aria-label="Next day"]').click();
+              await until(() => q('main h1')?.textContent !== before &&
+                q('main ul')?.getAttribute('aria-label') === q('main h1').textContent + ' classes', 'weekday');
+            }
+            open('Teams');
+            await until(() => Array.from(document.querySelectorAll('main li')).filter(li => li.querySelector('button')).length === 10, 'Teams');
+            open('Messages');
+            await until(() => q('main [aria-label="Chat mode"]') && q('main [aria-label="Message style"]'), 'Messages');
+            open('Settings');
+            await until(() => document.querySelectorAll('main [aria-label="Theme"] [role=radio]').length === 10 &&
+              document.body.innerText.includes('Start at login') && document.body.innerText.includes('Homeroom Orosa \(AppIdentity.version)'), 'Settings');
+            open('Home');
+            await until(() => q('main [aria-label="Next day"]'), 'Home');
+            report('ok');
+          } catch (error) { report(String(error.message || error)); }
+        })()
+        """
+        webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

@@ -23,8 +23,13 @@ codesign --verify --deep --strict --verbose=2 "$work/Homeroom.app"
 "$app" --version
 "$app" --self-test
 "$app" --teams-diagnostic
+"$app" --verify-desktop
 if "$app" --teams-test $$ lobby; then echo "Accepted a non-fixture process"; exit 1; fi
-for scenario in lobby draft occupied; do
+for scenario in lobby draft occupied mismatch paste; do
+    if [[ "$scenario" == paste ]]; then
+        [[ "${GITHUB_ACTIONS:-}" == true ]] || continue
+        printf 'Homeroom clipboard test' | pbcopy
+    fi
     log="$work/$scenario.log"
     ./FakeTeams "$scenario" > "$log" &
     fixture_pid=$!
@@ -40,6 +45,11 @@ for scenario in lobby draft occupied; do
         lobby) expected=$(printf 'IGNORED\nSUBMITTED') ;;
         draft) expected=DRAFTED ;;
         occupied) expected=OCCUPIED ;;
+        mismatch) expected=CHANGED ;;
+        paste)
+            expected=$(printf 'PASTED\nSUBMITTED')
+            [[ "$(pbpaste)" == "Homeroom clipboard test" ]]
+            ;;
     esac
     [[ "$(cat "$log")" == "$expected" ]]
 done

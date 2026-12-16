@@ -63,6 +63,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
         launchedAtLogin = Self.launchedAsLoginItem()
         didFinishLaunching = true
 
+        if CommandLine.arguments.contains("--verify-desktop") {
+            // No saved settings, schedule, notifications, or Teams requests during verification.
+            preferences = Preferences()
+            preferences.AutoJoin = false
+            if let seedURL = AppIdentity.seedURL,
+               let seed = try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: seedURL)) {
+                preferences.Links = seed
+            }
+            dashboard = DashboardWindowController(host: self, manual: false)
+            showDashboard()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
+                print("Dashboard did not complete verification.")
+                exit(1)
+            }
+            return
+        }
+
         Log.folder = AppIdentity.logsURL
         AppIdentity.prepareApplicationSupport()
 

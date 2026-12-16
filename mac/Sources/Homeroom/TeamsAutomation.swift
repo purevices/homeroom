@@ -352,17 +352,68 @@ final class TeamsAutomation {
     /// Types one line in the meeting chat, and presses Send for auto-send. Anything already typed
     /// there is left alone.
     func post(_ message: String, send: Bool, cancel: CancelFlag) -> ChatResult {
-        guard TeamsLink.validChatMessage(message), status() == .inMeeting, let window = meeting else { return .unconfirmed }
+        guard !cancel.isCancelled, TeamsLink.validChatMessage(message), status() == .inMeeting, let window = meeting else { return .unconfirmed }
         if editor(window) == nil {
-            guard let button = find(scan(window), TeamsLabels.chatButtons), button.enabled, press(button) else { return .unconfirmed }
+            guard let button = find(scan(window, cancel: cancel), TeamsLabels.chatButtons), button.enabled, !cancel.isCancelled, press(button) else { return .unconfirmed }
         }
         guard let editor = wait(6, { self.editor(window) }), read(editor) == "", !cancel.isCancelled,
-              type(message, in: editor, window: window, cancel: cancel),
-              wait(3, { self.read(editor) == message ? true : nil }) != nil else { return .unconfirmed }
+              type(message, in: editor, window: window, cancel: cancel) else { return .unconfirmed }
+        // Some rich-text editors ignore simulated Unicode keys. Paste only if
+        // the same focused editor stayed completely empty, never over a partial line.
+        var sawContent = false
+        let typed = wait(3) { () -> Bool? in
+            guard !cancel.isCancelled, let text = self.read(editor) else { return false }
+            if !text.isEmpty { sawContent = true }
+            return text == message ? true : nil
+        }
+        if typed != true {
+            guard !sawContent, typed == nil,
+                  paste(message, in: editor, window: window, cancel: cancel) else { return .unconfirmed }
+        }
+        guard !cancel.isCancelled, read(editor) == message else { return .unconfirmed }
         guard send else { return .drafted }
-        guard let button = wait(4, { self.find(self.scan(window), TeamsLabels.send).flatMap { $0.enabled ? $0 : nil } }),
-              read(editor) == message, !cancel.isCancelled, press(button) else { return .unconfirmed }
-        return wait(5, { self.editor(window).flatMap { self.read($0) == "" ? true : nil } }) == nil ? .unconfirmed : .submitted
+        guard let button = wait(4, { () -> Node? in
+            let nodes = self.scan(window, cancel: cancel)
+            let buttons = nodes.filter { $0.isButton && $0.enabled && $0.matches(TeamsLabels.send) }
+            guard buttons.count == 1, self.classify(nodes) == .inMeeting else { return nil }
+            return buttons.first
+        }), read(editor) == message, !cancel.isCancelled, press(button) else { return .unconfirmed }
+        return wait(5, { self.read(editor) == "" ? true : nil }) == nil ? .unconfirmed : .submitted
+    }
+
+    /// Restore a plain-text clipboard if it is still ours. Do not touch
+    /// multi-item, confidential, file, image or rich-format pasteboards.
+    private func paste(_ message: String, in editor: AXUIElement, window: AXUIElement, cancel: CancelFlag) -> Bool {
+        var pid: pid_t = 0
+        let ready = {
+            !cancel.isCancelled && self.read(editor) == "" &&
+                self.attribute(editor, kAXFocusedAttribute) as? Bool == true
+        }
+        guard AXUIElementGetPid(window, &pid) == .success, ready(),
+              classify(scan(window, cancel: cancel)) == .inMeeting else { return false }
+        let board = NSPasteboard.general
+        let oldCount = board.changeCount
+        let items = board.pasteboardItems ?? []
+        guard items.isEmpty || (items.count == 1 && items[0].types == [.string]) else { return false }
+        let saved = items.first?.string(forType: .string)
+        guard (items.isEmpty || saved != nil), ready(), board.changeCount == oldCount else { return false }
+        board.clearContents()
+        let written = board.setString(message, forType: .string)
+        let ours = board.changeCount
+        defer {
+            if board.changeCount == ours {
+                board.clearContents()
+                if let saved { board.setString(saved, forType: .string) }
+            }
+        }
+        guard written, ready(), board.changeCount == ours,
+              let down = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false) else { return false }
+        down.flags = .maskCommand
+        up.flags = .maskCommand
+        down.postToPid(pid)
+        up.postToPid(pid)
+        return wait(3, { self.read(editor) == message ? true : nil }) == true
     }
 
     private func wait<T>(_ seconds: TimeInterval, _ probe: () -> T?) -> T? {
@@ -376,14 +427,14 @@ final class TeamsAutomation {
 
     private func editor(_ window: AXUIElement) -> AXUIElement? {
         let boxes = scan(window).filter { ["AXTextArea", "AXTextField"].contains($0.role) && $0.enabled }
-        return (boxes.first { $0.domID.hasPrefix("new-message-") } ?? boxes.first { $0.matches(TeamsLabels.compose) })?.element
+        let identified = boxes.filter { $0.domID.hasPrefix("new-message-") }
+        let candidates = identified.isEmpty ? boxes.filter { $0.matches(TeamsLabels.compose) } : identified
+        return candidates.count == 1 ? candidates.first?.element : nil
     }
 
     private func read(_ editor: AXUIElement) -> String? {
         guard let text = attribute(editor, kAXValueAttribute) as? String else { return nil }
-        let value = text.trimmingCharacters(in: CharacterSet(charactersIn: "\r\n\u{200b}\u{fffc}"))
-        // An empty Teams box reports its placeholder.
-        return TeamsLabels.normalize(value) == "type a message" ? "" : value
+        return text.trimmingCharacters(in: CharacterSet(charactersIn: "\r\n\u{200b}\u{fffc}"))
     }
 
     private func type(_ message: String, in editor: AXUIElement, window: AXUIElement, cancel: CancelFlag) -> Bool {
@@ -393,10 +444,11 @@ final class TeamsAutomation {
         AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         let focused = { self.attribute(editor, kAXFocusedAttribute) as? Bool == true }
         guard wait(3, { () -> Bool? in
+            guard !cancel.isCancelled else { return false }
             if focused() { return true }
             AXUIElementSetAttributeValue(editor, kAXFocusedAttribute as CFString, kCFBooleanTrue)
             return nil
-        }) != nil else { return false }
+        }) == true, read(editor) == "" else { return false }
         for character in message {
             // Keys go to Teams only, and stop if the box loses focus.
             guard !cancel.isCancelled, focused() else { return false }

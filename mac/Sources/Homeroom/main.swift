@@ -66,7 +66,8 @@ if let index = arguments.firstIndex(of: "--teams-test") {
     }
     let message = "gm po, present ñ 🙏"
     let result = teams.post(message, send: scenario != "draft", cancel: cancel)
-    let expected: ChatResult = scenario == "draft" ? .drafted : scenario == "occupied" ? .unconfirmed : .submitted
+    let expected: ChatResult = scenario == "draft" ? .drafted :
+        ["occupied", "mismatch"].contains(scenario) ? .unconfirmed : .submitted
     print("Scenario: \(scenario), phases: \(seen.map(\.rawValue)), chat: \(result.rawValue)")
     let report = teams.diagnostic()
     guard !report.contains(message), !report.contains("PRIVATE"), result == expected,
@@ -85,6 +86,7 @@ if arguments.contains("--help") {
       Homeroom                 Open the dashboard and start auto-join
       Homeroom --tray          Start in the menu bar without opening the window
       Homeroom --self-test [file]  Run the headless checks and exit
+      Homeroom --verify-desktop    Check the dashboard without starting the scheduler
       Homeroom --teams-diagnostic  Print a read-only Teams access report
       Homeroom --version       Print the version
 
@@ -93,7 +95,7 @@ if arguments.contains("--help") {
     exit(0)
 }
 
-if let bundleIdentifier = Bundle.main.bundleIdentifier {
+if !arguments.contains("--verify-desktop"), let bundleIdentifier = Bundle.main.bundleIdentifier {
     let currentPID = ProcessInfo.processInfo.processIdentifier
     let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
         .filter { $0.processIdentifier != currentPID }
