@@ -186,13 +186,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
             if HostPolicy.shouldCancelJoinAtEnd(now: now, period: meetingPeriod, joiningScheduled: joinScheduled) { joinCancel.cancel() }
             return
         }
-        if tracking {
-            pollMeeting(now)
-            return
-        }
-        if phase == .ended || (lastJoinURL != nil && phase == .needsAttention) {
+        if tracking || phase == .ended || (lastJoinURL != nil && phase == .needsAttention) {
             let over = meetingPeriod.map { now >= $0.end } ?? true
-            if over && now >= phaseChangedAt.addingTimeInterval(HostPolicy.meetingEndGrace) { clearMeeting() }
+            let idle = phase == .ended || phase == .needsAttention
+            if over && idle && now >= phaseChangedAt.addingTimeInterval(HostPolicy.meetingEndGrace) {
+                clearMeeting()
+            } else if tracking {
+                pollMeeting(now)
+            }
             return
         }
 

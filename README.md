@@ -1,66 +1,91 @@
+<div align="center">
+
 # Homeroom Orosa
 
-**Never miss a Teams class again.** Homeroom Orosa sits in your Windows tray, joins each Grade 9 Orosa class in Microsoft Teams on time, and posts a short attendance line in the meeting chat for you.
+**Joins your Grade 9 Orosa Teams classes for you, on time, with your mic and camera off. Then it says you're present.**
 
-**[Download for Windows](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Setup.msi)** · [all releases](https://github.com/purevices/homeroom/releases) · Windows 10 or 11, 64-bit · free
+### [Download for Windows](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Setup.msi) &nbsp;·&nbsp; [Download for Mac](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Mac.dmg)
 
----
+Free · Windows 10 or 11 (64-bit) · macOS 12 or later, Intel and Apple silicon · [All versions](https://github.com/purevices/homeroom/releases)
+
+<img src="docs/home.jpg" alt="Homeroom on a Wednesday: Math is live, with the rest of the day's classes below" width="820">
+
+</div>
 
 ## What it does
 
-- **Joins on time.** At each class's start time it opens the saved Teams meeting with your microphone and camera off. If Teams is slow, it tries again, up to four times, 30 seconds apart.
-- **Says you're present.** Once Teams confirms you're in the meeting, it types a short attendance line in the chat. By default it's a new low-key Taglish line every class ("gm po, present", "Present po for Math"), never one of your last 20. You can also write your own.
-- **Knows the timetable.** The Grade 9 Orosa schedule is built in, on Qatar time (UTC+3). The Teams links for every class come pre-filled.
-- **Stays out of the way.** Close the window and it keeps running in the tray. Turn on **Start with Windows** and you never have to think about it again.
-- **Looks good doing it.** A dark dashboard with your week, today's classes and what's next, plus ten animated themes: Rain, Fire, Snow, Aurora, Fireflies, Sakura, Ocean, Storm, Night Sky and Desert.
+- **Joins on time.** It opens each class in Teams when it starts. If Teams is slow, it tries again, up to 4 times.
+- **Mic and camera off.** Always, before it asks to join.
+- **Says you're present.** Once you're in the meeting, it can type a short line in the chat, like "gm po, present". It's a new one every class, or write your own.
+- **Knows your schedule.** The Grade 9 Orosa timetable is built in, and the installer comes with the links for 9 of the 10 subjects.
+- **Runs in the background.** Close the window and it stays by the clock.
 
-### Powers
+> [!IMPORTANT]
+> **The chat line is off until you turn it on.** Open **Messages** and choose **Auto-send**, or **Draft only** to press send yourself. Want an app that can't type in chat at all? Get [Homeroom Lite](https://github.com/purevices/homeroom-lite) (Windows).
 
-Right-click anywhere on the dashboard to open the power wheel, or press **1** to **7**. Then play with the window:
+## Install on Windows
 
-| Power     | What it does                                                      |
-| --------- | ----------------------------------------------------------------- |
-| Fire      | Hold to burn. Buttons catch, char and spread to their neighbours. |
-| Lightning | Click to strike. Bolts land where you point.                      |
-| Water     | Hold to spray. Puts out fire, with steam.                         |
-| Ice       | Hold to freeze. Frost creeps across buttons.                      |
-| Rewind    | Hold to undo marks, scorch and frost.                             |
-| Wind      | Hold to blow. Blows out burning buttons and fans the Fire theme.  |
-| Void      | Hold to pull in. A small black hole at the cursor.                |
+1. **[Download the installer](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Setup.msi)** and open it.
+2. If Windows says **"Windows protected your PC"**, click **More info**, then **Run anyway**. It says that because the installer isn't signed.
+3. Open **Homeroom Orosa** from the Start menu.
+4. In **Settings**, turn on **Start with Windows** so it's always ready.
 
-Each power is stronger in the theme that suits it. **Right-click** fires its alt-fire (a fireball, a bolt from above, an ice lance and more), and holding the button charges a burst. **G** awakens the power: twice as strong, with its own act. It stays awake as you switch powers, and in the Fire theme the whole window burns. **H** shows every control, **Alt** lets you click the app under a power, and **0** or **Esc** turns it off.
+## Install on Mac
 
-The powers respect Windows' "reduce motion" setting.
+1. **[Download the disk image](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Mac.dmg)**, open it, and drag **Homeroom** to **Applications**.
+2. Open it. If your Mac blocks it, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On older macOS versions, Control-click the app and choose **Open**. It's blocked because the app isn't notarized by Apple.
+3. When it asks for **Accessibility**, turn on **Homeroom** in the list. That's what lets it press Join and type in Teams. Without it, Homeroom only opens the meeting.
+4. In **Settings**, turn on **Start at login**. Homeroom lives in the menu bar, under the bell.
 
-## Install
+On an older Mac, install all macOS and Safari updates first. Teams itself may need a newer macOS than Homeroom does.
 
-1. Download **[Homeroom-Orosa-Setup.msi](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Setup.msi)**.
-2. Run it. It installs for your account only, so it doesn't ask for an admin password.
-3. Windows may show **"Windows protected your PC"** because the installer isn't signed. Click **More info**, then **Run anyway**.
-4. Open **Homeroom Orosa** from the Start menu.
+> [!NOTE]
+> The Mac version is new. It's tested on Intel and Apple silicon Macs with a stand-in for Teams, not yet in a real class. Try **Test Teams link from clipboard** in the bell menu first.
 
-When a new version is out, a green **Update** button appears at the top right. Click it and Homeroom installs the update and opens again. You can also use **Check for updates** in Settings. Updating keeps your settings. To remove it, go to **Settings → Apps → Installed apps → Homeroom Orosa → Uninstall**.
-
-### Before your first class
+## Before your first class
 
 - Sign in to the **Teams desktop app** with your school account.
-- Keep Windows **unlocked** during class, so Homeroom can type in the chat.
-- On the **Teams** page, check that every class has its link. Paste in any that are missing.
-- To practice, copy a Teams meeting link and choose **Test Teams link from clipboard** from the tray icon. Practice runs don't touch your timetable or chat history.
+- Leave your computer on, awake and **unlocked** at class time.
+- Open the **Teams** page in Homeroom and add the **Homeroom** class link. It's the only one that doesn't come with the installer.
 
-## Questions
+When there's a new version, a green **Update** button shows up at the top. On Windows it updates itself. On a Mac it downloads the new version for you to drag to Applications, and you turn on Accessibility again.
 
-**It didn't join a class.** A class can be auto-joined for 15 minutes after it starts. Check that the class has a link on the **Teams** page and that auto-join isn't paused in the tray. The log is in `%LOCALAPPDATA%\Classbell\logs\classbell.log`.
+## Themes and powers
 
-**Can I stop it posting in the chat?** Yes. On the **Messages** page, set the chat to **Auto-send**, **Draft only** (it types the line, you press send) or **Off**.
+There are ten animated themes: Rain, Fire, Snow, Aurora, Fireflies, Sakura, Ocean, Storm, Night Sky and Desert. You can also mess with the window while you wait for class.
 
-**There's no class today.** Add the date to `calendar.local.json` (below) and it won't join anything that day.
+<div align="center">
+<img src="docs/fire.jpg" alt="The Fire theme, with flames climbing the window" width="820">
+</div>
 
-**Where are my settings?** In `%LOCALAPPDATA%\Classbell\preferences.json`. Links and messages you save in the app win over the built-in ones. If the file is damaged, it's restored from `preferences.json.bak`.
+**Right-click** anywhere to pick a power, or press its number:
 
-### Days off and early dismissal
+| Key | Power     | What it does                                              |
+| :-: | --------- | --------------------------------------------------------- |
+|  1  | Fire      | Hold to burn. Buttons catch fire and it spreads.          |
+|  2  | Lightning | Click to strike.                                          |
+|  3  | Water     | Hold to spray. Puts out fires.                            |
+|  4  | Ice       | Hold to freeze things.                                    |
+|  5  | Rewind    | Hold to undo the damage.                                  |
+|  6  | Wind      | Hold to blow. Puts out buttons, but feeds the Fire theme. |
+|  7  | Void      | Hold to open a black hole at your cursor.                 |
 
-Create `calendar.local.json` in `%LOCALAPPDATA%\Classbell`:
+With a power on: **right-click** for its special shot, **G** to awaken it, **H** to see every control, and **Esc** to turn it off.
+
+## Help
+
+**It didn't join my class.** Check that your computer was on and unlocked, that the class has a link on the **Teams** page, and that **Auto-join** is on. On a Mac, also check the Accessibility permission. It can still join up to 15 minutes after class starts.
+
+**It joined but didn't type anything.** Check that **Messages** is on **Auto-send**. It types one line per class, and never over something you've already typed.
+
+**How do I uninstall it?** On Windows, go to **Settings → Apps → Installed apps → Homeroom Orosa → Uninstall**. On a Mac, turn off **Start at login**, quit it from the bell menu, then drag it from Applications to the Trash.
+
+<details>
+<summary><b>Days off and early dismissal</b></summary>
+
+<br>
+
+Create a file named `calendar.local.json` in the settings folder (below), then restart Homeroom:
 
 ```json
 {
@@ -69,43 +94,50 @@ Create `calendar.local.json` in `%LOCALAPPDATA%\Classbell`:
 }
 ```
 
-Dates are `yyyy-MM-dd` and times are 24-hour. A class that starts after an early-dismissal time is not joined.
+It won't join anything on those dates, or any class that starts after an early dismissal. Dates are `yyyy-MM-dd` and times are 24-hour, Qatar time.
 
-## Build from source
+</details>
 
-You need Node.js and Rust with the MSVC toolchain. WebView2 already comes with Windows.
+<details>
+<summary><b>Where settings and logs are</b></summary>
+
+<br>
+
+|          | Windows                                       | Mac                                       |
+| -------- | --------------------------------------------- | ----------------------------------------- |
+| Settings | `%LOCALAPPDATA%\Classbell`                    | `~/Library/Application Support/Classbell` |
+| Log      | `%LOCALAPPDATA%\Classbell\logs\classbell.log` | `~/Library/Logs/Classbell`                |
+
+</details>
+
+<details>
+<summary><b>Build it yourself</b></summary>
+
+<br>
+
+**Windows:** you need Node.js and Rust with the MSVC toolchain.
 
 ```powershell
 cd Homeroom; npm install; cd ..
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-rust.ps1
 ```
 
-This writes `dist\Homeroom Automatic (Rust)\Homeroom.exe`, one file with the dashboard inside it, and runs its self-test. Close any running copy first. To build the installer (WiX 3.14 in `dist\homeroom-build\wix3141`), run:
+This makes `dist\Homeroom Automatic (Rust)\Homeroom.exe` and runs its self-test. For the installer, put WiX 3.14 in `dist\homeroom-build\wix3141` and run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.2.0 -AppFolder 'dist/Homeroom Automatic (Rust)' -IncludeMeetingLinks
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.2.0 -AppFolder 'dist/Homeroom Automatic (Rust)'
 ```
 
-Useful checks:
+**Mac:** see [mac/README.md](mac/README.md).
 
-- `Homeroom.exe --self-test` checks the schedule, retry policy, preference recovery, calendar overrides, link validation and the chat line generator.
-- `Homeroom.exe --verify-desktop <file.png>` renders the dashboard at its desktop size and saves a screenshot.
-- `cd Homeroom; npx vitest run` runs the dashboard tests.
+The Windows app is Rust (`host/src/`), the Mac app is Swift (`mac/`), and both show the same React and TypeScript dashboard (`Homeroom/src/automatic/`). `src/` is the original C# version, kept for reference.
 
-### How it's made
-
-| Part                                                 | Where                                                           |
-| ---------------------------------------------------- | --------------------------------------------------------------- |
-| Rust host: window, tray, scheduler, Teams automation | `host/src/`                                                     |
-| Dashboard: Vite, React 19, TypeScript                | `Homeroom/src/automatic/`                                       |
-| Themes and powers (WebGL2 and Canvas)                | `Homeroom/src/automatic/scenes/`                                |
-| Shared components and design tokens                  | `Homeroom/src/components/hr/`, `Homeroom/src/styles/tokens.css` |
-| Taglish attendance lines                             | `host/src/generator.rs`                                         |
-| macOS edition (Swift, AppKit)                        | `mac/`, see [mac/README.md](mac/README.md)                      |
-| Original C# host, kept for reference                 | `src/`                                                          |
-
-The macOS edition opens Teams through `msteams://` and reports **Join requested**. macOS doesn't offer the same Teams automation as Windows, so it can't check your microphone and camera or post in the chat.
+</details>
 
 ---
 
-Made for Grade 9 Orosa by [purevices](https://github.com/purevices).
+<div align="center">
+
+Made for Grade 9 Orosa by [purevices](https://github.com/purevices)
+
+</div>
