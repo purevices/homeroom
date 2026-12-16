@@ -20,7 +20,9 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   cursor: pointer;
-  transition: color var(--duration-fast) var(--ease);
+  transition:
+    color var(--duration-fast) var(--ease),
+    transform var(--duration-spring) var(--spring);
 }
 .option:hover:not(:disabled) {
   color: var(--text);
@@ -32,11 +34,12 @@
   cursor: not-allowed;
 }
 .option[aria-checked="true"] {
-  color: var(--accent-text);
+  color: var(--text);
 }
 .pill {
   position: absolute;
   inset: 0;
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius-pill);
   background: var(--accent);
 }

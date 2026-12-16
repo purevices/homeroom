@@ -7,9 +7,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# $product names the install folder and registry keys (kept, so upgrades land in place and Start with
+# Windows keeps pointing at the same Homeroom.exe); $display is the name people see.
 $product = if ($NoChat) { 'Homeroom Auto Join' } else { 'Homeroom Automatic' }
+$display = if ($NoChat) { 'Homeroom Auto Join' } else { 'Homeroom Orosa' }
 $edition = if ($NoChat) { 'orosa-autojoin-no-chat' } else { 'automatic' }
-$asset = if ($NoChat) { 'Homeroom-AutoJoin-NoChat' } else { 'Homeroom-Automatic' }
+$asset = if ($NoChat) { 'Homeroom-AutoJoin-NoChat' } else { 'Homeroom-Orosa' }
 $upgrade = if ($NoChat) { 'E2383E15-6CB2-4316-A4B2-E08543A4BC91' } else { '29157FFD-D658-43F1-9219-0D061D62BAA0' }
 if ($NoChat -and !$PSBoundParameters.ContainsKey('AppFolder')) { $AppFolder = "dist/homeroom-build/$edition-$Version" }
 $app = (Resolve-Path -LiteralPath $AppFolder).Path
@@ -57,7 +60,7 @@ $componentRefs = [regex]::Matches($appTree, "<Component Id='([^']+)'") | ForEach
 }
 @"
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="$product" Language="1033" Version="$Version" Manufacturer="purevices" UpgradeCode="$upgrade">
+  <Product Id="*" Name="$display" Language="1033" Version="$Version" Manufacturer="purevices" UpgradeCode="$upgrade">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x64" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Homeroom is already installed." />
     <MediaTemplate EmbedCab="yes" />
@@ -69,7 +72,7 @@ $componentRefs = [regex]::Matches($appTree, "<Component Id='([^']+)'") | ForEach
       </Directory>
       <Directory Id="ProgramMenuFolder">
         <Component Id="StartMenuShortcut" Guid="*" Win64="yes">
-          <Shortcut Id="StartHomeroom" Name="$product" Target="[#HomeroomExe]" WorkingDirectory="INSTALLFOLDER" />
+          <Shortcut Id="StartHomeroom" Name="$display" Target="[#HomeroomExe]" WorkingDirectory="INSTALLFOLDER" />
           <RegistryValue Root="HKCU" Key="Software\$product\Installer" Name="Shortcut" Type="integer" Value="1" KeyPath="yes" />
         </Component>
       </Directory>

@@ -99,6 +99,9 @@ pub struct Dashboard {
     normal: Option<Geometry>,
     verification: Option<(PathBuf, Verify)>,
     created: Instant,
+    /** Whether the page is told it is on screen. Hidden in the tray or minimized it is not, so its
+     *  animations stop instead of running all day out of sight. */
+    page_visible: bool,
 }
 
 impl Dashboard {
@@ -178,6 +181,7 @@ impl Dashboard {
             normal,
             verification: verification.map(|file| (file, Verify::Waiting)),
             created: *crate::START.get_or_init(Instant::now),
+            page_visible: true,
         })
     }
 
@@ -207,8 +211,16 @@ impl Dashboard {
         }
     }
 
+    fn set_page_visible(&mut self, visible: bool) {
+        if visible != self.page_visible {
+            let _ = self.webview.set_visible(visible);
+            self.page_visible = visible;
+        }
+    }
+
     fn show(&mut self) {
         self.show_at = None;
+        self.set_page_visible(true);
         self.window.set_visible(true);
         self.window.set_minimized(false);
         self.window.set_focus();
@@ -217,13 +229,21 @@ impl Dashboard {
     pub fn hide(&mut self) {
         self.save_geometry();
         self.window.set_visible(false);
+        self.set_page_visible(false);
     }
 
     pub fn minimize(&mut self) {
         self.window.set_minimized(true);
+        self.set_page_visible(false);
     }
 
     pub fn note_geometry(&mut self) {
+        // Minimized or restored from the taskbar: tell the page (only once it has painted, so the
+        // first paint still happens while the window starts hidden).
+        if self.is_ready && !self.verifying() {
+            let shown = self.window.is_visible() && !self.window.is_minimized();
+            self.set_page_visible(shown);
+        }
         if self.window.is_visible() && !self.window.is_maximized() && !self.window.is_minimized() {
             if let (Ok(position), size) = (self.window.outer_position(), self.window.inner_size()) {
                 self.normal = Some(Geometry { x: position.x, y: position.y, width: size.width, height: size.height, maximized: false });
@@ -357,7 +377,7 @@ const VERIFY_WIDE: &str = r#"(async () => {
     need(!!document.querySelector('main [role=radiogroup][aria-label="Chat mode"]'), "chat mode");
     need(!!document.querySelector('main [role=radiogroup][aria-label="Message style"]'), "message style");
     open("Settings"); await wait(600);
-    need(document.querySelectorAll("main button[data-theme]").length === 7, "themes");
+    need(document.querySelectorAll('main [role=radiogroup][aria-label="Theme"] [role=radio]').length === 10, "themes");
     open("Home"); await wait(400);
     report("ok");
   } catch (error) {

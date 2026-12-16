@@ -17,18 +17,21 @@
   min-width: 0;
   height: 44px;
   padding: 0 var(--space-3) 0 var(--space-1);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius-card);
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease);
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    scale var(--duration-spring) var(--spring);
 }
 .tab:hover {
   background: var(--surface);
 }
 .tab:active {
   background: var(--surface-active);
+  scale: 0.94;
 }
 .tabLogo {
   width: 32px;
@@ -100,7 +103,8 @@
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease);
+    color var(--duration-fast) var(--ease),
+    scale var(--duration-spring) var(--spring);
 }
 .icon:hover,
 .avatar:hover {
@@ -110,6 +114,7 @@
 .icon:active,
 .avatar:active {
   background: var(--surface-active);
+  scale: 0.94;
 }
 .icon[aria-current="page"] {
   color: var(--text);
@@ -137,7 +142,7 @@
   bottom: 0;
   height: 2px;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--accent-solid);
 }
 .avatarDot {
   position: absolute;
@@ -162,7 +167,8 @@
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease);
+    color var(--duration-fast) var(--ease),
+    scale var(--duration-spring) var(--spring);
 }
 .window button:hover {
   background: var(--surface-hover);
@@ -174,6 +180,7 @@
 }
 .window button:active {
   background: var(--surface-active);
+  scale: 0.94;
 }
 .window svg {
   width: 16px;

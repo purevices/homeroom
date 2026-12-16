@@ -112,7 +112,7 @@ pub fn is_cancelled(error: &Error) -> bool {
 
 /// One UI Automation client per worker thread (multithreaded apartment).
 pub struct Uia {
-    automation: IUIAutomation,
+    automation: ManuallyDrop<IUIAutomation>,
 }
 
 impl Uia {
@@ -123,7 +123,7 @@ impl Uia {
             if automation.is_err() {
                 CoUninitialize();
             }
-            Ok(Uia { automation: automation? })
+            Ok(Uia { automation: ManuallyDrop::new(automation?) })
         }
     }
 
@@ -176,7 +176,11 @@ impl Uia {
 
 impl Drop for Uia {
     fn drop(&mut self) {
-        unsafe { CoUninitialize() };
+        // Release the automation object while COM is still initialized on this thread.
+        unsafe {
+            ManuallyDrop::drop(&mut self.automation);
+            CoUninitialize();
+        }
     }
 }
 
@@ -457,7 +461,7 @@ pub fn update_meeting_chat(target: &MeetingWindow, mode: ChatMode, message: &str
             check(cancel)?;
             let Some(invoke) = pattern::<IUIAutomationInvokePattern>(&send, UIA_InvokePatternId) else { return Ok(ChatResult::Unconfirmed) };
             unsafe { invoke.Invoke()? };
-            return wait_for_submission(&uia, &window, message, previous, cancel);
+            return Ok(wait_for_submission(&uia, &window, message, previous));
         }
         sleep(Duration::from_millis(200));
     }
@@ -693,17 +697,17 @@ fn count_messages(uia: &Uia, window: &IUIAutomationElement, message: &str) -> us
         .unwrap_or(0)
 }
 
-fn wait_for_submission(uia: &Uia, window: &IUIAutomationElement, message: &str, previous: ChatSnapshot, cancel: &Cancel) -> Result<ChatResult> {
+/// Not cancellable: Send was already pressed, so the only honest answer is whether it went through.
+fn wait_for_submission(uia: &Uia, window: &IUIAutomationElement, message: &str, previous: ChatSnapshot) -> ChatResult {
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(5) {
-        check(cancel)?;
         if find_chat_editor(uia, window).and_then(|editor| read_editor(&editor)).as_deref() == Some("") {
             let current = snapshot_chat(uia, window, message);
             if current.list_items > previous.list_items || current.message_matches > previous.message_matches {
-                return Ok(ChatResult::Submitted);
+                return ChatResult::Submitted;
             }
         }
         sleep(Duration::from_millis(250));
     }
-    Ok(ChatResult::Unconfirmed)
+    ChatResult::Unconfirmed
 }

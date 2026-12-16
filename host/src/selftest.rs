@@ -114,6 +114,13 @@ fn checks(folder: &Path) -> Result<(), String> {
             && !policy::should_clear_meeting(nine, Some(&class), Some(Phase::NeedsAttention), at, at + Duration::minutes(1)),
         "end-of-class cleanup",
     )?;
+    check(
+        policy::should_clear_practice(Some(Phase::Ended), true, at, at + Duration::minutes(2))
+            && !policy::should_clear_practice(Some(Phase::Ended), false, at, at + Duration::minutes(2))
+            && !policy::should_clear_practice(Some(Phase::InMeeting), true, at, at + Duration::minutes(2))
+            && !policy::should_clear_practice(Some(Phase::NeedsAttention), true, at, at + Duration::minutes(1)),
+        "practice cleanup",
+    )?;
 
     let sample = "https://teams.microsoft.com/meet/000000000000000?p=PaSSCase";
     check(log::redact(sample) == "https://teams.microsoft.com/meet/000000000000000?...", "meeting passcode redaction")?;

@@ -25,7 +25,8 @@
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease);
+    color var(--duration-fast) var(--ease),
+    scale var(--duration-spring) var(--spring);
 }
 .toggle {
   width: 32px;
@@ -41,6 +42,7 @@
 .toggle:active,
 .item:active {
   background: var(--surface-active);
+  scale: 0.94;
 }
 .toggle svg {
   width: 16px;
@@ -63,7 +65,7 @@
   bottom: var(--space-2);
   width: var(--space-1);
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
-  background: var(--accent);
+  background: var(--accent-solid);
 }
 
 .rule {

@@ -1,9 +1,11 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { Glass } from "./Glass";
 import styles from "./Button.module.css";
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "disabled"> & {
-  variant?: "primary" | "secondary" | "ghost" | "danger";
+  /** quiet: an outlined chip for small secondary links, like "Add a Teams link". */
+  variant?: "primary" | "secondary" | "ghost" | "quiet" | "danger";
   size?: "sm" | "md" | "lg";
   /** Round buttons hold one icon, like the hero play button. */
   shape?: "pill" | "round";
@@ -26,6 +28,8 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
   },
   ref,
 ) {
+  // Primary actions are glass; the glass draws its own hover and press.
+  const glass = variant === "primary";
   return (
     <button
       ref={ref}
@@ -36,8 +40,10 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
       data-variant={variant}
       data-size={size}
       data-shape={shape}
+      data-glass-host={glass ? "" : undefined}
       className={[styles.button, className].filter(Boolean).join(" ")}
     >
+      {glass && <Glass disabled={!!isDisabled} />}
       {isLoading ? <Loader2 aria-hidden className={styles.spin} /> : icon}
       {shape === "pill" && children}
     </button>

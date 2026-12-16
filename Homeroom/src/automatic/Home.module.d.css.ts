@@ -3,7 +3,6 @@ declare const styles: {
   readonly actions: string;
   readonly back: string;
   readonly chip: string;
-  readonly chipButton: string;
   readonly cover: string;
   readonly eyebrow: string;
   readonly hero: string;
@@ -12,7 +11,6 @@ declare const styles: {
   readonly meta: string;
   readonly noLink: string;
   readonly playLive: string;
-  readonly rain: string;
   readonly strong: string;
   readonly tile: string;
   readonly tileIcon: string;

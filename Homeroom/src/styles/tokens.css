@@ -1,18 +1,18 @@
 /* tokens.css: the source of truth for the automatic dashboard. If a value is not here, it does not exist.
-   Homeroom is dark only. Themes swap the accent and the hero tint; everything else stays put.
+   Homeroom is dark only. Themes swap the hero tint and the scenes; the UI itself is one neutral glass for every theme.
    Names match the design kit; CLAUDE.md refers to them. */
 
 :root {
   /* Color: neutrals */
   --bg: #000000; /* window behind the panels */
-  --panel: #0e0e0e; /* the main panel; the bars and side panels sit on --bg */
-  --surface: #1f1f1f; /* rows, inputs, cards inside a panel */
-  --surface-hover: #2a2a2a;
-  --surface-active: #333333;
+  --panel: rgb(255 255 255 / 0.055); /* the main panel; the bars and side panels sit on --bg */
+  --surface: rgb(255 255 255 / 0.08); /* rows, inputs, cards inside a panel */
+  --surface-hover: rgb(255 255 255 / 0.12);
+  --surface-active: rgb(255 255 255 / 0.16);
   --text: #ffffff;
   --text-dim: #b3b3b3; /* 9.5:1 on --panel */
   --text-faint: #8a8a8a; /* 5.5:1 on --panel; labels and breaks only */
-  --border: #2a2a2a;
+  --border: rgb(255 255 255 / 0.1);
   --danger: #f3727f;
   --success: #3be477;
 
@@ -43,8 +43,8 @@
   --space-16: 64px;
 
   /* Radius: controls, cards, and round buttons and chips */
-  --radius-control: 6px;
-  --radius-card: 12px;
+  --radius-control: 10px;
+  --radius-card: 18px;
   --radius-pill: 999px;
 
   /* Shadow: floating elements only. Cards use --border. */
@@ -55,6 +55,78 @@
   --duration-base: 200ms;
   --duration-slow: 420ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* Springs, sampled from a damped spring. --spring settles with a small overshoot (presses,
+     toggles); --spring-smooth has none (panels, layout). Use with --duration-spring. */
+  --duration-spring: 550ms;
+  --spring: linear(
+    0,
+    0.078,
+    0.254,
+    0.464,
+    0.663,
+    0.827,
+    0.948,
+    1.026,
+    1.068,
+    1.083,
+    1.08,
+    1.067,
+    1.049,
+    1.032,
+    1.018,
+    1.007,
+    0.999,
+    0.995,
+    0.993,
+    0.993,
+    0.994,
+    0.995,
+    0.997,
+    0.998,
+    0.999,
+    1,
+    1,
+    1.001,
+    1.001
+  );
+  --spring-smooth: linear(
+    0,
+    0.077,
+    0.238,
+    0.413,
+    0.571,
+    0.7,
+    0.798,
+    0.87,
+    0.919,
+    0.952,
+    0.973,
+    0.986,
+    0.994,
+    0.998,
+    1,
+    1.001,
+    1.002,
+    1.001,
+    1.001,
+    1.001,
+    1.001
+  );
+  --press: scale(0.96);
+
+  /* Glass: one neutral, slightly see-through gray for every primary action and selection,
+     in every theme. --accent fills, --accent-line outlines a selection, --accent-solid draws
+     thin marks (progress, the rail bar, the equalizer). Blur goes on glass over a scene or
+     over content (the hero cover, floating panels). */
+  --accent: rgb(235 235 245 / 0.2);
+  --accent-hover: rgb(235 235 245 / 0.28);
+  --accent-text: #ffffff;
+  --accent-line: rgb(235 235 245 / 0.32);
+  --accent-solid: #d1d1d6;
+  --switch-on: #8e8e93; /* the glass switch track while on; a hex, the glass engine reads it */
+  --glass-blur: blur(24px) saturate(170%);
+  --glass-panel: rgb(20 20 22 / 0.72);
+  --glass-label: rgb(0 0 0 / 0.42);
 
   /* Layout: the Root-style shell. Top bar, icon rail, class list, main, side panel. */
   --topbar: 56px;
@@ -66,57 +138,48 @@
   --live: #f3727f; /* the LIVE badge and the missing-link count; text on it is --bg */
 }
 
-/* Themes. The accent family and hero tint change; Sad Hours also dims the neutrals.
-   Every theme has its own selector so a swatch can preview it inside another theme. */
+/* Themes. Each sets --scene-accent (the light in its scenes) and the hero tint (the fill under
+   its scene, and the side panel card). Every theme has its own selector so a swatch can preview it inside another. */
 :root,
-[data-theme="blue-hour"] {
-  --accent: #6ea8ff; /* the default: the Root-style blue */
-  --accent-hover: #8fbcff;
-  --accent-text: #05101f;
-  --hero-tint: #14233d;
+[data-theme="rain"] {
+  --scene-accent: #8ab4f8;
+  --hero-tint: #101c2c;
 }
-[data-theme="green-room"] {
-  --accent: #1ed760; /* one accent: primary actions and current selection only */
-  --accent-hover: #3be477;
-  --accent-text: #000000;
-  --hero-tint: #12311f; /* the live hero card fill */
+[data-theme="fire"] {
+  --scene-accent: #ff9a4d;
+  --hero-tint: #2e1308;
 }
-[data-theme="sad-hours"] {
-  --bg: #050608;
-  --panel: #0d0f13;
-  --surface: #171a20;
-  --surface-hover: #1f232b;
-  --surface-active: #272c35;
-  --border: #1f232b;
-  --text-dim: #a3abb8;
-  --accent: #8fa6c4;
-  --accent-hover: #a9bdd8;
-  --accent-text: #0b0e13;
-  --hero-tint: #1b2433;
+[data-theme="snow"] {
+  --scene-accent: #c4ddff;
+  --hero-tint: #172231;
 }
-[data-theme="ember"] {
-  --accent: #ff8a4c;
-  --accent-hover: #ffa26f;
-  --accent-text: #1a0d05;
-  --hero-tint: #5c2a12;
+[data-theme="aurora"] {
+  --scene-accent: #5eeab0;
+  --hero-tint: #0b2524;
 }
-[data-theme="violet"] {
-  --accent: #b9a2ff;
-  --accent-hover: #cbb9ff;
-  --accent-text: #120b24;
-  --hero-tint: #36275e;
+[data-theme="fireflies"] {
+  --scene-accent: #d4ec6a;
+  --hero-tint: #141f12;
 }
-[data-theme="rose"] {
-  --accent: #ff8fa6;
-  --accent-hover: #ffabbd;
-  --accent-text: #24070d;
-  --hero-tint: #5a2131;
+[data-theme="sakura"] {
+  --scene-accent: #ffa6c4;
+  --hero-tint: #2a1520;
 }
-[data-theme="mono"] {
-  --accent: #e8e8e8;
-  --accent-hover: #ffffff;
-  --accent-text: #000000;
-  --hero-tint: #3a3a3a;
+[data-theme="ocean"] {
+  --scene-accent: #52d4e6;
+  --hero-tint: #08222b;
+}
+[data-theme="storm"] {
+  --scene-accent: #b6a3ff;
+  --hero-tint: #18162b;
+}
+[data-theme="night-sky"] {
+  --scene-accent: #ffd27a;
+  --hero-tint: #10142a;
+}
+[data-theme="desert"] {
+  --scene-accent: #f0b46e;
+  --hero-tint: #2c1d10;
 }
 
 /* Focus ring: every interactive element gets this. Never remove it. */

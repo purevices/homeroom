@@ -17,6 +17,11 @@ export type DesktopState = {
   chatSamples?: string[];
   linkHints?: Record<string, string>;
   settingsError: string | null;
+  /** Which page the error belongs to. Hosts that leave it out show it everywhere. */
+  settingsErrorScope?: "general" | "chat" | "links" | null;
+  /** The outcome of the latest saveLink that carried an id. */
+  linkResult?: { id: string; ok: boolean } | null;
+  catchUpMinutes?: number;
   autoJoin: boolean;
   settingsAvailable: boolean;
   status: string | null;
@@ -24,9 +29,12 @@ export type DesktopState = {
 };
 
 type Request =
-  | { action: "state" | "ready" | "minimizeWindow" | "closeWindow" | "shuffleSamples" }
+  | {
+      action:
+        "state" | "ready" | "minimizeWindow" | "closeWindow" | "shuffleSamples" | "clearError";
+    }
   | { action: "setMessageStyle"; value: MessageStyle }
-  | { action: "saveLink"; subject: string; value: string }
+  | { action: "saveLink"; subject: string; value: string; id?: string }
   | { action: "setAutoJoin" | "setStartup"; enabled: boolean }
   | { action: "saveChat"; subject: string; mode: ChatMode; value: string }
   | { action: "joinClass"; value: string; micOn: boolean; cameraOn: boolean }
@@ -44,6 +52,16 @@ function webView() {
 
 export function sendDesktopRequest(request: Request) {
   webView()?.postMessage(request);
+}
+
+/** The settings error, if it belongs on this page. */
+export function errorFor(
+  desktop: DesktopState | null,
+  scope: NonNullable<DesktopState["settingsErrorScope"]>,
+) {
+  if (!desktop?.settingsError) return null;
+  const owner = desktop.settingsErrorScope;
+  return !owner || owner === scope ? desktop.settingsError : null;
 }
 
 export function useDesktopState() {

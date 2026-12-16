@@ -1,11 +1,14 @@
+import { useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, CornerUpLeft, Link2Off, Play } from "lucide-react";
 import { classesOn, type ClassItem } from "../components/classbell/data";
 import type { DesktopState } from "../components/classbell/desktop";
 import { Badge } from "../components/hr/Badge";
 import { Button } from "../components/hr/Button";
+import { Glass } from "../components/hr/Glass";
 import { EmptyState } from "../components/hr/EmptyState";
 import { Equalizer } from "./Equalizer";
+import { Scene } from "./scenes/Scene";
 import { DAY_NAMES, fromNow, weekday, type Slot } from "./schedule";
 import { chatShort, hhmm, type Page } from "./status";
 import type { ThemeId } from "./themes";
@@ -42,6 +45,7 @@ export function Home(props: Props) {
     onNavigate,
   } = props;
   const reduceMotion = useReducedMotion();
+  const textRef = useRef<HTMLDivElement>(null);
   const hasLink = (name: string) => desktop?.linkedSubjects.includes(name) ?? false;
   const today = weekday(now);
   const time = hhmm(now);
@@ -55,21 +59,23 @@ export function Home(props: Props) {
         data-live={mode === "live" || undefined}
         aria-label={mode === "live" ? "Live now" : mode === "next" ? "Up next" : "Selected class"}
       >
-        {theme === "sad-hours" && !reduceMotion && <div className={styles.rain} aria-hidden />}
+        <Scene theme={theme} shadeRef={textRef} />
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
             key={shown.item.id + mode}
             className={styles.cover}
+            data-glass-host=""
             initial={reduceMotion ? false : { opacity: 0, scale: 0.86, rotate: -4 }}
             animate={{ opacity: 1, scale: 1, rotate: 0 }}
             exit={reduceMotion ? {} : { opacity: 0, scale: 0.92 }}
             transition={{ type: "spring", stiffness: 260, damping: 22 }}
           >
+            <Glass still />
             <shown.item.icon aria-hidden />
           </motion.div>
         </AnimatePresence>
 
-        <div className={styles.heroText}>
+        <div className={styles.heroText} ref={textRef}>
           <p className={styles.eyebrow}>
             {mode === "live" && <Equalizer />}
             {mode === "live" ? "Live now" : mode === "next" ? "Up next" : "Selected"}
@@ -116,22 +122,19 @@ export function Home(props: Props) {
                 <Check aria-hidden /> Link saved
               </span>
             ) : (
-              <button
-                type="button"
-                className={styles.chipButton}
+              <Button
+                size="sm"
+                variant="quiet"
+                isLoading={!desktop}
                 onClick={() => onNavigate("teams")}
               >
                 {desktop ? "Add a Teams link" : "Checking links…"}
-              </button>
+              </Button>
             )}
             {desktop && desktop.chatAvailable !== false && (
-              <button
-                type="button"
-                className={styles.chipButton}
-                onClick={() => onNavigate("messages")}
-              >
+              <Button size="sm" variant="quiet" onClick={() => onNavigate("messages")}>
                 {chatShort[desktop.chatMode]}
-              </button>
+              </Button>
             )}
             {mode === "picked" && (
               <Button
@@ -185,7 +188,8 @@ export function Home(props: Props) {
                     )}
                     {!itemLinked && <Link2Off className={styles.noLink} aria-hidden />}
                   </span>
-                  <span className={styles.tileIcon}>
+                  <span className={styles.tileIcon} data-glass-host="">
+                    <Glass trigger="button" blur={4} />
                     <Icon aria-hidden />
                   </span>
                   <span className={styles.tileName}>{item.name}</span>

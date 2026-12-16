@@ -4,7 +4,5 @@ declare const styles: {
   readonly label: string;
   readonly row: string;
   readonly text: string;
-  readonly thumb: string;
-  readonly track: string;
 };
 export default styles;

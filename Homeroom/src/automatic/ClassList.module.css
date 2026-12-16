@@ -37,7 +37,7 @@
 /* A day row works like a voice channel: mark, name, count underneath. */
 .day {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
   grid-template-areas:
     "mark name badge chevron"
     "mark count count chevron";
@@ -50,31 +50,53 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease);
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    scale var(--duration-spring) var(--spring);
 }
 .day:hover {
   background: var(--surface-hover);
 }
 .day:active {
   background: var(--surface-active);
+  scale: 0.98;
 }
 .day[aria-current="date"] {
   background: var(--surface);
 }
+/* A tear-off calendar page: the month on a band across the top, the date under it. */
 .dayMark {
   grid-area: mark;
   display: grid;
-  place-items: center;
-  width: 40px;
-  height: 32px;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  width: 44px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface-active);
-  font-size: var(--text-xs);
+  background: var(--surface);
+  text-align: center;
   font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+.calMonth {
+  line-height: var(--leading-body);
+  background: var(--surface-active);
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+.calDate {
+  padding-bottom: var(--space-1);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
 }
 .day[aria-current="date"] .dayMark {
-  background: var(--accent);
-  color: var(--accent-text);
+  border-color: var(--accent-line);
+}
+.day[aria-current="date"] .calMonth {
+  background: var(--accent-solid);
+  color: var(--bg);
 }
 .dayName {
   grid-area: name;
@@ -114,13 +136,16 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease);
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    scale var(--duration-spring) var(--spring);
 }
 .row:hover {
   background: var(--surface-hover);
 }
 .row:active {
   background: var(--surface-active);
+  scale: 0.98;
 }
 .row[aria-pressed="true"] {
   background: var(--surface-active);

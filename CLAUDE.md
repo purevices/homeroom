@@ -6,7 +6,7 @@ Two editions share this repo. The **automatic** edition (Teams joining and chat)
 
 ## Stack
 
-- Framework: Vite + React 19 + TypeScript for the dashboard (`Homeroom/`), shown in WebView2 by a C# WinForms host (`src/*.cs`, built with `build-homeroom.ps1 -Automatic`).
+- Framework: Vite + React 19 + TypeScript for the dashboard (`Homeroom/`), shown in WebView2 by a Rust host (`host/src/*.rs`, built with `build-homeroom-rust.ps1`). The older C# host (`src/*.cs`) is kept for reference.
 - Styling: CSS modules. Tokens live in `Homeroom/src/styles/tokens.css`. After adding or renaming a class, run `node Homeroom/dev/css-types.mjs` so TypeScript knows it.
 - Components live in `Homeroom/src/components/hr/`, one per file, PascalCase. Conventions are in `Homeroom/src/components/hr/README.md`.
 - Icons: lucide-react. Do not add an icon library.
@@ -16,11 +16,12 @@ Two editions share this repo. The **automatic** edition (Teams joining and chat)
 
 Use these tokens. Never use raw hex or arbitrary values. If a value is not in `Homeroom/src/styles/tokens.css`, it does not exist. Dark only. Layout follows Root: top bar, icon rail, class list, main panel, status panel; resizable, panels float when narrow.
 
-- Accent: `--accent`, set by the theme (Blue Hour `#6EA8FF` by default; Green Room, Sad Hours, Ember, Violet, Rose, Mono). One accent color, used only for primary actions and the current selection. Themes also set `--hero-tint`.
+- Accent: one neutral, slightly see-through gray glass in every theme (iOS style): `--accent` fills primary actions and the current selection, `--accent-line` outlines a selection, `--accent-solid` draws thin marks (progress, the rail bar). Primary buttons and the hero cover are liquid glass (`components/hr/Glass.tsx`, on the vendored MIT engine in `components/liquid-glass/`; do not edit those files). Themes set only `--scene-accent` (light in their scenes) and `--hero-tint`: Rain (default), Fire, Snow, Aurora, Fireflies, Sakura, Ocean, Storm, Night Sky, Desert.
 - Neutrals: `--bg`, `--panel`, `--surface`, `--surface-hover`, `--surface-active`, `--text`, `--text-dim`, `--text-faint`, `--border`.
 - Type: Inter for everything. Scale: 13 / 15 / 17 / 22 / 28 / 40 px, plus 56 px for the hero title only. Weights 400 and 600 only. Emphasis comes from size and weight, not color.
 - Spacing: 4 px base. Use 8 / 12 / 16 / 24 / 32 / 48 / 64.
-- Radius: 6 px controls, 12 px cards, pill for round buttons and chips. Nothing else.
+- Radius: 10 px controls, 18 px cards, pill for round buttons and chips. Nothing else.
+- Motion: springs. Presses, toggles and panels use `--spring` / `--spring-smooth` over `--duration-spring`, and presses scale with `--press`.
 - Shadows: one subtle shadow for floating elements only. Cards sit on borders, not shadows.
 - Existing components to reuse instead of reinventing: Button, Switch, Card, Input, Segmented, EmptyState. Need a variant? Extend the component; do not create a parallel one.
 - First build in a new project: `components/` may hold only its README. That is expected. Create the basic components the screen needs (the list in `components/README.md`) from the tokens, tell me which ones you created, and reuse them from then on.
@@ -56,7 +57,7 @@ Use these when they are installed. If one is missing, say so and carry on withou
 
 My starter defaults, written to stop the looks AI falls back on. If your brand does one of these on purpose, delete that line.
 
-- Decorative gradients, glow, glassmorphism, and purple-to-blue anything.
+- Decorative gradients, glow, and purple-to-blue anything. Glass is the house material (see Accent), not decoration: no extra frosted layers beyond the tokens. Exception: the theme effects layer (`Homeroom/src/automatic/scenes/`: hero scenes and the window-wide ambient layer) may use gradients and glow, since that is what rain, fire and light look like.
 - Oversized hero headings (over 56 px) and centered walls of text.
 - Low-contrast gray text under 4.5:1. Check it.
 - Color as the only signal for state or hierarchy.
@@ -74,7 +75,7 @@ My starter defaults, written to stop the looks AI falls back on. If your brand d
 - `Homeroom/src/styles/tokens.css` is the source of truth for tokens.
 - Screens go in `Homeroom/src/automatic/`. Shared UI in `Homeroom/src/components/hr/`. Do not put styles in page files.
 - Read `Homeroom/src/components/hr/README.md` before adding a component.
-- The chat line generator is `src/MessageGenerator.cs` (Taglish, low-key, no repeats of the last 20). Keep `--self-test` passing.
+- The chat line generator is `host/src/generator.rs` (Taglish, low-key, no repeats of the last 20; ported from `src/MessageGenerator.cs`). Keep `Homeroom.exe --self-test` passing.
 
 ## Definition of done
 

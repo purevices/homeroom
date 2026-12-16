@@ -17,3 +17,9 @@ reports/
 
 # Local agent settings and skills
 .claude/
+
+# Local dashboard build leftovers (headless browser profile, build output, generated mock page)
+Homeroom/build/
+Homeroom/edge-profile/
+Homeroom/mock.html
+*.tsbuildinfo

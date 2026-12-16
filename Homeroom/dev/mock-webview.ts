@@ -1,9 +1,10 @@
 // Dev-only stand-in for the Windows app's WebView2 bridge, so the automatic dashboard
 // can be previewed in a browser. Options go in the hash, e.g.
-//   dev/mock.html#page=messages&theme=sad-hours&at=2-10:30
+//   dev/mock.html#page=messages&theme=storm&at=2-10:30&fx=1
 // page: home | teams | messages | settings; theme: an id from src/automatic/themes.ts;
 // at: <weekday 0=Mon>-<HH:MM> on the Qatar clock.
 import type { DesktopState } from "../src/components/classbell/desktop";
+import { isMeetingLink } from "../src/automatic/links";
 
 const subjects = [
   "AP",
@@ -55,6 +56,9 @@ const state: DesktopState = {
     linked.map((s, i) => [s, `teams.microsoft.com/…${(0x3fa9c1 + i * 7919).toString(16)}`]),
   ),
   settingsError: null,
+  settingsErrorScope: null,
+  linkResult: null,
+  catchUpMinutes: 15,
   autoJoin: true,
   settingsAvailable: true,
   status: null,
@@ -114,6 +118,7 @@ export function installMock() {
         subject?: string;
         mode?: DesktopState["chatMode"];
         value?: string;
+        id?: string;
       }) {
         switch (request.action) {
           case "setAutoJoin":
@@ -124,7 +129,10 @@ export function installMock() {
             break;
           case "saveChat":
             state.chatMode = request.mode ?? state.chatMode;
-            if (request.subject)
+            if (request.subject && !request.value?.trim()) {
+              const { [request.subject]: _cleared, ...rest } = state.subjectMessages ?? {};
+              state.subjectMessages = rest;
+            } else if (request.subject)
               state.subjectMessages = {
                 ...state.subjectMessages,
                 [request.subject]: request.value ?? "",
@@ -137,7 +145,20 @@ export function installMock() {
           case "shuffleSamples":
             state.chatSamples = take();
             break;
+          case "clearError":
+            state.settingsError = null;
+            state.settingsErrorScope = null;
+            break;
           case "saveLink":
+            if (!isMeetingLink(request.value ?? "")) {
+              state.settingsError = "That isn't a Teams meeting link.";
+              state.settingsErrorScope = "links";
+              if (request.id) state.linkResult = { id: request.id, ok: false };
+              break;
+            }
+            state.settingsError = null;
+            state.settingsErrorScope = null;
+            if (request.id) state.linkResult = { id: request.id, ok: true };
             if (request.subject && !state.linkedSubjects.includes(request.subject))
               state.linkedSubjects = [...state.linkedSubjects, request.subject];
             if (request.subject)

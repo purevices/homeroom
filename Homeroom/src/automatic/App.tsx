@@ -8,6 +8,11 @@ import { Button } from "../components/hr/Button";
 import { DAY_NAMES, liveSlot, nextSlot, slotFor, weekday } from "./schedule";
 import { pagesFor, useJoin, useMedia, type Page, type Selection } from "./status";
 import { useTheme } from "./themes";
+import { useSceneTriggers } from "./scenes/triggers";
+import { Ambient } from "./scenes/Ambient";
+import { PowerLayer } from "./scenes/PowerLayer";
+import { Powers } from "./Powers";
+import { GlassStyles } from "../components/hr/Glass";
 import { TopBar } from "./TopBar";
 import { Rail } from "./Rail";
 import { ClassList } from "./ClassList";
@@ -62,6 +67,7 @@ export function App({ initialPage = "home" }: { initialPage?: Page } = {}) {
   const shown = picked ? slotFor(now, picked, day) : featured;
   const mode = picked ? "picked" : live ? "live" : "next";
   const current = pagesFor(desktop).find((p) => p.id === page);
+  useSceneTriggers(live?.item.id ?? null, desktop?.status ?? null, theme);
 
   // Tell the host the first frame is painted, so it can show the window without a blank flash.
   useEffect(() => {
@@ -74,6 +80,11 @@ export function App({ initialPage = "home" }: { initialPage?: Page } = {}) {
       cancelAnimationFrame(second);
     };
   }, []);
+
+  // A settings error belongs to the action that caused it; leaving the page drops it.
+  useEffect(() => {
+    sendDesktopRequest({ action: "clearError" });
+  }, [page]);
 
   // Escape closes whichever panel is floating.
   const listFloating = list.mode === "overlay";
@@ -209,7 +220,7 @@ export function App({ initialPage = "home" }: { initialPage?: Page } = {}) {
                 onNavigate={navigate}
               />
             )}
-            {page === "teams" && <TeamsPage desktop={desktop} />}
+            {page === "teams" && <TeamsPage desktop={desktop} joining={joining} onJoin={join} />}
             {page === "messages" && <MessagesPage desktop={desktop} />}
             {page === "settings" && (
               <SettingsPage desktop={desktop} theme={theme} onTheme={setTheme} />
@@ -241,6 +252,10 @@ export function App({ initialPage = "home" }: { initialPage?: Page } = {}) {
           }}
         />
       )}
+      <GlassStyles />
+      <Ambient theme={theme} />
+      <PowerLayer theme={theme} />
+      <Powers theme={theme} />
     </div>
   );
 }

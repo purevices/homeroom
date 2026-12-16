@@ -1,35 +1,28 @@
-import { sendDesktopRequest, type DesktopState } from "../components/classbell/desktop";
+import { errorFor, sendDesktopRequest, type DesktopState } from "../components/classbell/desktop";
 import { Card } from "../components/hr/Card";
 import { Switch } from "../components/hr/Switch";
-import { THEMES, type ThemeId } from "./themes";
+import type { ThemeId } from "./themes";
+import { ThemePicker } from "./ThemePicker";
+import { EffectsSettings } from "./EffectsSettings";
+import { PowerKeys } from "./PowerKeys";
 import styles from "./Pages.module.css";
 
-export const VERSION = "1.1.0";
+export const VERSION = "2.1.0";
 
 type Props = { desktop: DesktopState | null; theme: ThemeId; onTheme: (theme: ThemeId) => void };
 
 export function SettingsPage({ desktop, theme, onTheme }: Props) {
   const disabled = !desktop?.settingsAvailable;
+  const error = errorFor(desktop, "general");
   return (
     <div className={styles.page}>
       <div className={styles.columns}>
-        <Card title="Theme" helper="Changes the accent and the color of the class card on Home.">
-          <div className={styles.themes}>
-            {THEMES.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                data-theme={option.id}
-                aria-pressed={theme === option.id}
-                onClick={() => onTheme(option.id)}
-                className={styles.swatch}
-              >
-                <span className={styles.swatchArt} aria-hidden />
-                <span className={styles.swatchName}>{option.name}</span>
-                <span className={styles.swatchNote}>{option.note}</span>
-              </button>
-            ))}
-          </div>
+        <Card
+          title="Theme"
+          helper="Each theme has its own scene on the Home card and a lighter layer across the whole window. Tune them below."
+        >
+          <ThemePicker theme={theme} onTheme={onTheme} />
+          <EffectsSettings theme={theme} />
         </Card>
 
         <div className={styles.stack}>
@@ -50,11 +43,14 @@ export function SettingsPage({ desktop, theme, onTheme }: Props) {
                 onChange={(enabled) => sendDesktopRequest({ action: "setStartup", enabled })}
               />
             </div>
-            {desktop?.settingsError && (
+            {error && (
               <p role="alert" className={styles.error}>
-                {desktop.settingsError}
+                {error}
               </p>
             )}
+          </Card>
+          <Card title="Powers" helper="Right-click anywhere for the wheel, or press 1 to 7.">
+            <PowerKeys />
           </Card>
           <Card title="About">
             <div className={styles.about}>

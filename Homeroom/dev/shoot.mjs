@@ -51,13 +51,13 @@ const shots = process.argv[3]
   : [
       ["home-next", "#at=1-06:20", 1240, 940],
       ["home-live", "#at=2-10:30", 1240, 940],
-      ["home-sad", "#at=3-13:05&theme=sad-hours", 1240, 940],
+      ["home-rain", "#at=3-13:05&theme=rain", 1240, 940],
       ["teams", "#page=teams&at=1-06:20", 1240, 940],
       ["messages", "#page=messages&at=1-06:20", 1240, 940],
-      ["settings", "#page=settings&at=1-06:20&theme=sad-hours", 1240, 940],
+      ["settings", "#page=settings&at=1-06:20&theme=rain", 1240, 940],
     ];
 const profile = join(out, "edge-profile");
-for (const [name, hash, w, h] of shots) {
+for (const [name, hash, w, h, budget = 4000] of shots) {
   rmSync(profile, { recursive: true, force: true });
   execFileSync(
     edge,
@@ -66,10 +66,12 @@ for (const [name, hash, w, h] of shots) {
       `--user-data-dir=${profile}`,
       "--no-first-run",
       "--disable-gpu",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
       "--hide-scrollbars",
       "--force-dark-mode",
       `--window-size=${w},${h}`,
-      "--virtual-time-budget=4000",
+      `--virtual-time-budget=${budget}`,
       `--screenshot=${join(out, name + ".png")}`,
       "file:///" + page.replaceAll("\\", "/") + hash,
     ],

@@ -51,6 +51,7 @@ struct Request {
     enabled: bool,
     subject: Option<String>,
     mode: Option<String>,
+    id: Option<String>,
 }
 
 struct TrayMenu {
@@ -117,6 +118,11 @@ impl TrayMenu {
 
 fn main() {
     START.get_or_init(Instant::now);
+    // Panics abort the process (Cargo.toml), which would leave no trace: write it down first.
+    std::panic::set_hook(Box::new(|info| {
+        let thread = std::thread::current();
+        log::error(format!("Crashed on the {} thread", thread.name().unwrap_or("unnamed")), info);
+    }));
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--self-test") {
         std::process::exit(selftest::run(args.get(1).map(String::as_str)));
@@ -266,8 +272,13 @@ fn main() {
                     "setMessageStyle" => host.set_message_style(request.value.as_deref().unwrap_or_default()),
                     "shuffleSamples" => host.shuffle_samples(),
                     "saveLink" => {
-                        host.save_link(request.subject.as_deref().unwrap_or_default(), request.value.as_deref().unwrap_or_default());
+                        host.save_link(
+                            request.subject.as_deref().unwrap_or_default(),
+                            request.value.as_deref().unwrap_or_default(),
+                            request.id.as_deref(),
+                        );
                     }
+                    "clearError" => host.clear_error(),
                     "joinClass" => host.join_subject(request.value.as_deref().unwrap_or_default()),
                     "practice" => host.practice(request.value.as_deref().unwrap_or_default()),
                     _ => {}

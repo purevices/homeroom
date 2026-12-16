@@ -56,11 +56,14 @@ pub struct Host<N: Notify> {
     scan_timed_out: bool,
     phase_changed: DateTime<Utc>,
     joining: Option<Joining>,
-    /// Whether the latest join came from the timetable. Only those post in meeting chat.
+    /// Whether the latest join came from the timetable. Only those are cancelled at class end or on pause.
     join_scheduled: bool,
     chat: Option<ChatPost>,
     chat_detail: Option<String>,
-    pub settings_error: Option<String>,
+    /// The last settings failure and the dashboard page it belongs to ("general", "chat" or "links").
+    settings_error: Option<(&'static str, String)>,
+    /// The id of the latest link save from the dashboard and whether it was stored.
+    link_result: Option<(String, bool)>,
     next_id: u64,
     /// Short notices for the tray tooltip; the dashboard shows `status`.
     pub notice: Option<String>,
@@ -98,6 +101,7 @@ impl<N: Notify> Host<N> {
             chat: None,
             chat_detail: None,
             settings_error: None,
+            link_result: None,
             next_id: 0,
             notice: startup_message,
         }
@@ -142,11 +146,21 @@ impl<N: Notify> Host<N> {
                 joining.cancel.store(true, Ordering::Relaxed);
             }
         }
-        if policy::should_clear_meeting(now, self.meeting_period.as_ref(), self.phase, self.phase_changed, Utc::now()) {
+        let practice_over = self.meeting_period.is_none()
+            && policy::should_clear_practice(
+                self.phase,
+                self.meeting_window.is_none() && self.joining.is_none(),
+                self.phase_changed,
+                Utc::now(),
+            );
+        if practice_over
+            || policy::should_clear_meeting(now, self.meeting_period.as_ref(), self.phase, self.phase_changed, Utc::now())
+        {
             self.clear_meeting();
         }
         if let Some(chat) = &self.chat {
-            if Utc::now() - chat.started >= Duration::seconds(18) {
+            // Above the worker's own worst case, so a slow but working post is never reported as unconfirmed.
+            if Utc::now() - chat.started >= Duration::seconds(40) {
                 let id = chat.id;
                 self.finish_chat(id, ChatResult::Unconfirmed);
             }
@@ -336,7 +350,8 @@ impl<N: Notify> Host<N> {
     fn update_scheduled_chat(&mut self) {
         let mode = self.prefs.chat_mode();
         let (Some(target), Some(period)) = (self.meeting_window, self.meeting_period.clone()) else { return };
-        if !self.join_scheduled || mode == ChatMode::Off || self.chat.is_some() || clock() >= period.end {
+        // Any join of a real timetable class posts, manual or scheduled; practice and off-hours joins don't.
+        if period.start == NaiveDateTime::MIN || mode == ChatMode::Off || self.chat.is_some() || clock() >= period.end {
             return;
         }
         match self.store.reserve_chat_attempt(&mut self.prefs, &period) {
@@ -450,7 +465,7 @@ impl<N: Notify> Host<N> {
             }
             Err(error) => {
                 log::error("Change startup setting", error);
-                self.settings_error = Some("Couldn't change the Windows startup setting.".into());
+                self.settings_error = Some(("general", "Couldn't change the Windows startup setting.".into()));
             }
         }
     }
@@ -458,21 +473,26 @@ impl<N: Notify> Host<N> {
     pub fn save_chat(&mut self, mode: &str, message: &str, subject: Option<&str>) {
         let subject = subject.filter(|s| !s.is_empty());
         let choice = ChatMode::parse(mode);
-        if subject.is_some_and(|s| !schedule::is_subject(s)) || !self.settings_available || choice.is_none() || !valid_chat_message(message) {
-            self.settings_error = Some("Choose a chat mode and enter a single-line message of up to 160 characters.".into());
+        // An empty line for a subject removes its override, so it goes back to the default message.
+        let clears = subject.is_some() && message.trim().is_empty();
+        if subject.is_some_and(|s| !schedule::is_subject(s)) || !self.settings_available || choice.is_none() || !(clears || valid_chat_message(message)) {
+            self.settings_error = Some(("chat", "Choose a chat mode and enter a single-line message of up to 160 characters.".into()));
             return;
         }
         let previous = self.prefs.clone();
         self.prefs.set_chat_mode(choice.unwrap());
         match subject {
             None => self.prefs.chat_message = Some(message.to_string()),
+            Some(subject) if clears => {
+                self.prefs.subject_messages.remove(subject);
+            }
             Some(subject) => {
                 self.prefs.subject_messages.insert(subject.to_string(), message.to_string());
             }
         }
         if !self.try_save() {
             self.prefs = previous;
-            self.settings_error = Some("Couldn't save your chat settings.".into());
+            self.settings_error = Some(("chat", "Couldn't save your chat settings.".into()));
             return;
         }
         self.settings_error = None;
@@ -487,24 +507,36 @@ impl<N: Notify> Host<N> {
         let previous = self.prefs.message_style.replace(style.to_string());
         if !self.try_save() {
             self.prefs.message_style = previous;
-            self.settings_error = Some("Couldn't save your message style.".into());
+            self.settings_error = Some(("chat", "Couldn't save your message style.".into()));
             return;
         }
         self.settings_error = None;
         log::info(format!("Message style changed to {style}."));
     }
 
+    pub fn clear_error(&mut self) {
+        self.settings_error = None;
+    }
+
     pub fn shuffle_samples(&mut self) {
         self.chat_samples = Some(generator::samples(clock(), 5, &mut self.rng));
     }
 
-    pub fn save_link(&mut self, subject: &str, url: &str) -> bool {
+    /// `id` comes back in the dashboard state with the outcome, so the page knows when to close its form.
+    pub fn save_link(&mut self, subject: &str, url: &str, id: Option<&str>) {
+        let saved = self.store_link(subject, url);
+        if let Some(id) = id {
+            self.link_result = Some((id.to_string(), saved));
+        }
+    }
+
+    fn store_link(&mut self, subject: &str, url: &str) -> bool {
         if !self.settings_available || !schedule::is_subject(subject) {
             return false;
         }
         let url = url.trim();
         if !valid(url) {
-            self.settings_error = Some("That isn't a Teams meeting link.".into());
+            self.settings_error = Some(("links", "That isn't a Teams meeting link.".into()));
             return false;
         }
         let previous = self.prefs.links.insert(subject.to_string(), url.to_string());
@@ -513,7 +545,7 @@ impl<N: Notify> Host<N> {
                 Some(old) => self.prefs.links.insert(subject.to_string(), old),
                 None => self.prefs.links.remove(subject),
             };
-            self.settings_error = Some(format!("Couldn't save the {subject} link."));
+            self.settings_error = Some(("links", format!("Couldn't save the {subject} link.")));
             return false;
         }
         self.settings_error = None;
@@ -591,7 +623,10 @@ impl<N: Notify> Host<N> {
             "chatSamples": self.chat_samples,
             "linkHints": hints,
             "subjects": SUBJECTS,
-            "settingsError": self.settings_error,
+            "settingsError": self.settings_error.as_ref().map(|(_, message)| message),
+            "settingsErrorScope": self.settings_error.as_ref().map(|(scope, _)| scope),
+            "linkResult": self.link_result.as_ref().map(|(id, ok)| json!({ "id": id, "ok": ok })),
+            "catchUpMinutes": self.prefs.catch_up_minutes,
             "settingsAvailable": self.settings_available,
             "status": self.status_text(),
             "linkedSubjects": linked,

@@ -198,73 +198,7 @@
   color: var(--text-dim);
 }
 
-/* Settings: theme swatches */
-.themes {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: var(--space-3);
-}
-.swatch {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: transparent;
-  align-content: start;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--duration-fast) var(--ease),
-    background-color var(--duration-fast) var(--ease);
-}
-.swatch:hover {
-  background: var(--surface);
-}
-.swatch:active {
-  transform: scale(0.98);
-}
-.swatch[aria-pressed="true"] {
-  border-color: var(--accent);
-}
-.swatchArt {
-  position: relative;
-  height: 72px;
-  overflow: hidden;
-  border-radius: var(--radius-control);
-  background: var(--hero-tint);
-}
-.swatchArt::before {
-  content: "";
-  position: absolute;
-  left: var(--space-3);
-  bottom: var(--space-3);
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-control);
-  background: var(--accent);
-}
-.swatchArt::after {
-  content: "";
-  position: absolute;
-  right: var(--space-3);
-  bottom: var(--space-3);
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-}
-.swatchName {
-  padding: 0 var(--space-1);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--text);
-}
-.swatchNote {
-  padding: 0 var(--space-1);
-  font-size: var(--text-xs);
-  color: var(--text-dim);
-}
+/* Settings */
 .switches {
   display: grid;
   gap: var(--space-2);
@@ -290,4 +224,36 @@
     grid-column: 1 / -1;
     grid-row: 2;
   }
+}
+
+/* Theme effects (EffectsSettings): one column of controls under the theme picker. */
+.effects {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--border);
+}
+.effectsHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.effectsTitle {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.effectsField {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+.effectsLabel {
+  font-size: var(--text-sm);
+}
+.effectsHelper {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
 }

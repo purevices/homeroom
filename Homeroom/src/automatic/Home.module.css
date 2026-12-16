@@ -5,7 +5,7 @@
   gap: var(--space-6);
 }
 
-/* Hero: the class that matters now, on a flat card in the theme tint. */
+/* Hero: the class that matters now, over the theme's scene (the tint shows if WebGL is off). */
 .hero {
   position: relative;
   display: flex;
@@ -18,7 +18,7 @@
   background: var(--hero-tint);
 }
 .hero[data-live] {
-  border-color: var(--accent);
+  border-color: var(--accent-line);
 }
 .cover {
   position: relative;
@@ -27,8 +27,10 @@
   width: 136px;
   height: 136px;
   flex-shrink: 0;
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius-card);
   background: var(--accent);
+  backdrop-filter: var(--glass-blur);
   color: var(--accent-text);
 }
 .cover svg {
@@ -83,8 +85,7 @@
   gap: var(--space-3);
   margin-top: var(--space-3);
 }
-.chip,
-.chipButton {
+.chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -92,7 +93,8 @@
   padding: 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
   color: var(--text-dim);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
@@ -100,20 +102,7 @@
 .chip svg {
   width: 14px;
   height: 14px;
-  color: var(--accent);
-}
-.chipButton {
-  cursor: pointer;
-  transition:
-    color var(--duration-fast) var(--ease),
-    border-color var(--duration-fast) var(--ease);
-}
-.chipButton:hover {
   color: var(--text);
-  border-color: var(--text-faint);
-}
-.chipButton:active {
-  transform: scale(0.97);
 }
 .back {
   margin-left: auto;
@@ -133,7 +122,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--accent-solid);
   animation: breathe 2.4s var(--ease) infinite;
 }
 @keyframes breathe {
@@ -147,41 +136,6 @@
     opacity: 0;
   }
 }
-
-/* Sad Hours: slow rain behind the hero. */
-.rain {
-  position: absolute;
-  inset: -48px -24px 0;
-  pointer-events: none;
-  opacity: 0.16;
-  background-image:
-    repeating-linear-gradient(
-      100deg,
-      transparent 0 22px,
-      var(--accent) 22px 23px,
-      transparent 23px 61px
-    ),
-    repeating-linear-gradient(
-      100deg,
-      transparent 0 37px,
-      var(--text-dim) 37px 38px,
-      transparent 38px 89px
-    );
-  background-size:
-    100% 220px,
-    100% 300px;
-  -webkit-mask-image: linear-gradient(180deg, transparent, #000 20%, #000 60%, transparent);
-  mask-image: linear-gradient(180deg, transparent, #000 20%, #000 60%, transparent);
-  animation: rain 3.2s linear infinite;
-}
-@keyframes rain {
-  to {
-    background-position:
-      -40px 220px,
-      -55px 300px;
-  }
-}
-
 
 /* Class tiles, like the people in a Root voice channel. */
 .tiles {
@@ -207,19 +161,23 @@
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease),
-    border-color var(--duration-fast) var(--ease);
+    border-color var(--duration-fast) var(--ease),
+    transform var(--duration-spring) var(--spring);
 }
 .tile:hover {
   background: var(--surface-hover);
 }
 .tile:active {
   background: var(--surface-active);
+  transform: var(--press);
+  transition-duration: var(--duration-fast);
 }
 .tile[aria-pressed="true"] {
-  border-color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--surface-hover);
 }
 .tile[data-live] {
-  background: var(--hero-tint);
+  background: var(--surface-active);
 }
 .tileTop {
   display: flex;
@@ -244,13 +202,11 @@
   place-self: center;
   width: 44px;
   height: 44px;
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius-card);
-  background: var(--surface-active);
-  color: var(--text);
-}
-.tile[data-live] .tileIcon {
   background: var(--accent);
-  color: var(--accent-text);
+  backdrop-filter: var(--glass-blur);
+  color: var(--text);
 }
 .tileIcon svg {
   width: 22px;
@@ -260,8 +216,8 @@
   max-width: 100%;
   overflow: hidden;
   padding: 0 var(--space-2);
-  border-radius: var(--radius-control);
-  background: var(--bg);
+  border-radius: var(--radius-pill);
+  background: var(--glass-label);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   line-height: 20px;

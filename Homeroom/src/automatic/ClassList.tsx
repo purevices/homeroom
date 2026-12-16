@@ -4,7 +4,7 @@ import { ChevronDown, Link2Off } from "lucide-react";
 import { classesOn, DAYS, type ClassItem } from "../components/classbell/data";
 import type { DesktopState } from "../components/classbell/desktop";
 import { Badge } from "../components/hr/Badge";
-import { DAY_NAMES, weekday, type Slot } from "./schedule";
+import { DAY_NAMES, dateOf, weekday, type Slot } from "./schedule";
 import { hhmm } from "./status";
 import styles from "./ClassList.module.css";
 
@@ -63,6 +63,7 @@ export function ClassList({
           const unlinked = desktop
             ? items.filter((c) => !desktop.linkedSubjects.includes(c.name)).length
             : 0;
+          const calendar = dateOf(now, index);
           return (
             <li key={short}>
               <button
@@ -72,8 +73,9 @@ export function ClassList({
                 aria-current={day === index ? "date" : undefined}
                 onClick={() => toggle(index)}
               >
-                <span className={styles.dayMark} aria-hidden>
-                  {short}
+                <span className={styles.dayMark}>
+                  <span className={styles.calMonth}>{calendar.month}</span>
+                  <span className={styles.calDate}>{calendar.date}</span>
                 </span>
                 <span className={styles.dayName}>{DAY_NAMES[index]}</span>
                 {index === today && <Badge>Today</Badge>}

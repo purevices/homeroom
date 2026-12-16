@@ -5,6 +5,12 @@ declare const styles: {
   readonly bubbleMeta: string;
   readonly columns: string;
   readonly custom: string;
+  readonly effects: string;
+  readonly effectsField: string;
+  readonly effectsHead: string;
+  readonly effectsHelper: string;
+  readonly effectsLabel: string;
+  readonly effectsTitle: string;
   readonly error: string;
   readonly fact: string;
   readonly facts: string;
@@ -30,11 +36,6 @@ declare const styles: {
   readonly subject: string;
   readonly subjectName: string;
   readonly subjects: string;
-  readonly swatch: string;
-  readonly swatchArt: string;
-  readonly swatchName: string;
-  readonly swatchNote: string;
   readonly switches: string;
-  readonly themes: string;
 };
 export default styles;

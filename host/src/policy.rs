@@ -125,6 +125,18 @@ pub fn should_clear_meeting(
         && now_utc >= phase_changed + Duration::minutes(2)
 }
 
+/// A practice run has no class end, so it clears two minutes after its meeting window is gone.
+pub fn should_clear_practice(
+    phase: Option<Phase>,
+    window_gone: bool,
+    phase_changed: DateTime<Utc>,
+    now_utc: DateTime<Utc>,
+) -> bool {
+    window_gone
+        && matches!(phase, Some(Phase::Ended) | Some(Phase::NeedsAttention))
+        && now_utc >= phase_changed + Duration::minutes(2)
+}
+
 /// The status a Teams window shows, from which labels and enabled actions are present.
 pub fn classify_status(
     lobby_message: bool,

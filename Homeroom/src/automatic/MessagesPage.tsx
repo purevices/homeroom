@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Shuffle } from "lucide-react";
 import {
+  errorFor,
   sendDesktopRequest,
   type ChatMode,
   type DesktopState,
@@ -56,6 +57,8 @@ function SubjectLine({
   const [value, setValue] = useState(saved ?? "");
   useEffect(() => setValue(saved ?? ""), [saved]);
   const dirty = value !== (saved ?? "");
+  // Emptying the box removes the override, so the subject uses the default message again.
+  const clearing = dirty && value.trim() === "";
   return (
     <li className={styles.subject}>
       <span className={styles.subjectName}>{subject}</span>
@@ -71,10 +74,10 @@ function SubjectLine({
       <Button
         size="sm"
         variant={dirty ? "primary" : "ghost"}
-        isDisabled={!dirty || !valid(value) || isDisabled}
-        onClick={() => onSave(value)}
+        isDisabled={!dirty || !(clearing || valid(value)) || isDisabled}
+        onClick={() => onSave(clearing ? "" : value)}
       >
-        {dirty ? "Save" : "Saved"}
+        {clearing ? "Use default" : dirty ? "Save" : "Saved"}
       </Button>
     </li>
   );
@@ -105,6 +108,7 @@ export function MessagesPage({ desktop }: { desktop: DesktopState | null }) {
     window.setTimeout(() => setShuffling(false), 420);
   };
   const samples = desktop.chatSamples ?? [];
+  const error = errorFor(desktop, "chat");
 
   return (
     <div className={styles.page}>
@@ -237,9 +241,9 @@ export function MessagesPage({ desktop }: { desktop: DesktopState | null }) {
             onSelect={saveMode}
           />
           <p className={styles.modeLine}>{modeLine[desktop.chatMode]}</p>
-          {desktop.settingsError && (
+          {error && (
             <p role="alert" className={styles.error}>
-              {desktop.settingsError}
+              {error}
             </p>
           )}
         </Card>

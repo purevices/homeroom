@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CircleCheck, Clock, MicOff, MessageSquareText, RotateCw, Link2 } from "lucide-react";
-import { sendDesktopRequest, type DesktopState } from "../components/classbell/desktop";
+import { errorFor, sendDesktopRequest, type DesktopState } from "../components/classbell/desktop";
 import { Button } from "../components/hr/Button";
 import { Card } from "../components/hr/Card";
 import { EmptyState } from "../components/hr/EmptyState";
@@ -10,8 +10,17 @@ import { isMeetingLink } from "./links";
 import { CLASSES as classes } from "./status";
 import styles from "./Pages.module.css";
 
-export function TeamsPage({ desktop }: { desktop: DesktopState | null }) {
+type Props = {
+  desktop: DesktopState | null;
+  joining: string | null;
+  onJoin: (name: string) => void;
+};
+
+export function TeamsPage({ desktop, joining, onJoin }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const saves = useRef(0);
   const [draft, setDraft] = useState("");
   const [touched, setTouched] = useState(false);
   const [practice, setPractice] = useState("");
@@ -19,17 +28,37 @@ export function TeamsPage({ desktop }: { desktop: DesktopState | null }) {
   const reduceMotion = useReducedMotion();
   const linked = desktop?.linkedSubjects ?? [];
   const draftValid = isMeetingLink(draft);
+  const catchUp = desktop?.catchUpMinutes ?? 15;
+  const error = errorFor(desktop, "links");
+
+  // Close the form only once the host says the link was stored; on failure keep what was pasted.
+  const result = desktop?.linkResult;
+  useEffect(() => {
+    if (!savingId || result?.id !== savingId) return;
+    setSavingId(null);
+    if (result.ok) setEditing(null);
+    else setSaveFailed(true);
+  }, [result, savingId]);
 
   const startEdit = (name: string) => {
     setEditing(name);
     setDraft("");
     setTouched(false);
+    setSaveFailed(false);
   };
   const save = (name: string) => {
     setTouched(true);
     if (!draftValid) return;
-    sendDesktopRequest({ action: "saveLink", subject: name, value: draft.trim() });
-    setEditing(null);
+    const id = `link-${Date.now()}-${++saves.current}`;
+    // Hosts that never report linkResult (the macOS app) get the old close-right-away behavior.
+    if (desktop?.linkResult === undefined) {
+      sendDesktopRequest({ action: "saveLink", subject: name, value: draft.trim(), id });
+      setEditing(null);
+      return;
+    }
+    setSavingId(id);
+    setSaveFailed(false);
+    sendDesktopRequest({ action: "saveLink", subject: name, value: draft.trim(), id });
   };
 
   return (
@@ -86,14 +115,8 @@ export function TeamsPage({ desktop }: { desktop: DesktopState | null }) {
                       size="sm"
                       variant={isLinked ? "secondary" : "ghost"}
                       isDisabled={!desktop || !isLinked}
-                      onClick={() =>
-                        sendDesktopRequest({
-                          action: "joinClass",
-                          value: item.name,
-                          micOn: false,
-                          cameraOn: false,
-                        })
-                      }
+                      isLoading={joining === item.name}
+                      onClick={() => onJoin(item.name)}
                     >
                       Join
                     </Button>
@@ -117,18 +140,34 @@ export function TeamsPage({ desktop }: { desktop: DesktopState | null }) {
                           isLabelHidden
                           placeholder="https://teams.microsoft.com/l/meetup-join/…"
                           value={draft}
-                          onChange={(e) => setDraft(e.target.value)}
+                          onChange={(e) => {
+                            setDraft(e.target.value);
+                            setSaveFailed(false);
+                          }}
                           onBlur={() => draft && setTouched(true)}
                           error={
                             touched && !draftValid
-                              ? "That isn't a Teams meeting link. It should start with https://teams.microsoft.com/l/meetup-join/"
-                              : undefined
+                              ? "That isn't a Teams meeting link. Copy the Join link from the class's Teams invite."
+                              : saveFailed
+                                ? (error ?? "Couldn't save this link. Try again.")
+                                : undefined
                           }
                         />
-                        <Button type="submit" size="md" variant="primary" isDisabled={!draft}>
+                        <Button
+                          type="submit"
+                          size="md"
+                          variant="primary"
+                          isDisabled={!draft}
+                          isLoading={!!savingId}
+                        >
                           Save
                         </Button>
-                        <Button size="md" variant="ghost" onClick={() => setEditing(null)}>
+                        <Button
+                          size="md"
+                          variant="ghost"
+                          isDisabled={!!savingId}
+                          onClick={() => setEditing(null)}
+                        >
                           Cancel
                         </Button>
                       </motion.form>
@@ -138,9 +177,9 @@ export function TeamsPage({ desktop }: { desktop: DesktopState | null }) {
               );
             })}
           </ul>
-          {desktop?.settingsError && (
+          {error && !saveFailed && (
             <p role="alert" className={styles.error}>
-              {desktop.settingsError}
+              {error}
             </p>
           )}
         </Card>
@@ -151,7 +190,8 @@ export function TeamsPage({ desktop }: { desktop: DesktopState | null }) {
               <li className={styles.fact}>
                 <Clock aria-hidden />
                 <span>
-                  <strong>At class time</strong>, or up to 15 minutes late if your PC was asleep.
+                  <strong>At class time</strong>, or up to {catchUp} minutes late if your PC was
+                  asleep.
                 </span>
               </li>
               <li className={styles.fact}>

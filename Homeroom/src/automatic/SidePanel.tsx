@@ -52,7 +52,6 @@ export function SidePanel({ id, now, live, next, desktop, joining, onJoin, onNav
       <div className={styles.box}>
         <Switch
           label="Auto-join"
-          ariaLabel="Auto-join"
           helper={autoJoin ? "Opens each class on time" : "Paused. Nothing opens by itself."}
           isChecked={autoJoin}
           isDisabled={!desktop?.settingsAvailable}

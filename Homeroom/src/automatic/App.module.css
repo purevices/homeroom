@@ -29,8 +29,10 @@
   top: var(--topbar);
   bottom: 0;
   z-index: 3;
+  background: var(--glass-panel);
+  backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-float);
-  animation: panel-in var(--duration-base) var(--ease);
+  animation: panel-in var(--duration-spring) var(--spring-smooth);
 }
 .shell[data-list="overlay"] :global(#class-list) {
   left: var(--rail);

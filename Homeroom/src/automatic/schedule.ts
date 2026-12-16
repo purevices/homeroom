@@ -7,6 +7,20 @@ export function weekday(now: Date) {
   return (now.getUTCDay() + 6) % 7; // 0 = Monday … 6 = Sunday
 }
 
+const MONTH = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+
+/**
+ * The calendar date of a school day (0 = Monday) in the week on show: this week on school days,
+ * next week on the weekend, when the list is about the coming week. Plain day arithmetic on the
+ * Qatar clock (UTC getters), so it holds across months, years and leap days.
+ */
+export function dateOf(now: Date, day: number) {
+  const today = weekday(now);
+  const offset = day - today + (today > 4 ? 7 : 0);
+  const date = new Date(now.getTime() + offset * 86_400_000);
+  return { month: MONTH.format(date), date: date.getUTCDate() };
+}
+
 function minutes(hhmm: string) {
   const [h, m] = hhmm.split(":").map(Number);
   return (h ?? 0) * 60 + (m ?? 0);

@@ -14,7 +14,7 @@
     background-color var(--duration-fast) var(--ease),
     border-color var(--duration-fast) var(--ease),
     color var(--duration-fast) var(--ease),
-    transform var(--duration-fast) var(--ease);
+    transform var(--duration-spring) var(--spring);
 }
 .button svg {
   width: 18px;
@@ -22,10 +22,17 @@
   flex-shrink: 0;
 }
 .button:hover:not(:disabled) {
-  transform: scale(1.04);
+  transform: scale(1.02);
 }
 .button:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: var(--press);
+  transition-duration: var(--duration-fast);
+}
+/* Glass buttons swell and press through the glass itself. */
+.button[data-glass-host],
+.button[data-glass-host]:hover:not(:disabled),
+.button[data-glass-host]:active:not(:disabled) {
+  transform: none;
 }
 .button:disabled {
   cursor: not-allowed;
@@ -66,7 +73,9 @@
 }
 
 .button[data-variant="primary"] {
+  border-color: var(--accent-line);
   background: var(--accent);
+  backdrop-filter: var(--glass-blur);
   color: var(--accent-text);
 }
 .button[data-variant="primary"]:hover:not(:disabled) {
@@ -74,12 +83,12 @@
 }
 
 .button[data-variant="secondary"] {
-  background: transparent;
+  background: var(--surface);
   color: var(--text);
-  border-color: var(--text-faint);
+  border-color: var(--border);
 }
 .button[data-variant="secondary"]:hover:not(:disabled) {
-  border-color: var(--text);
+  background: var(--surface-hover);
 }
 
 .button[data-variant="ghost"] {
@@ -89,6 +98,16 @@
 .button[data-variant="ghost"]:hover:not(:disabled) {
   color: var(--text);
   background: var(--surface-hover);
+}
+
+.button[data-variant="quiet"] {
+  background: transparent;
+  color: var(--text-dim);
+  border-color: var(--border);
+}
+.button[data-variant="quiet"]:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--text-faint);
 }
 
 .button[data-variant="danger"] {

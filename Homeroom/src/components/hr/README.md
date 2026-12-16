@@ -15,18 +15,18 @@ Read this before adding or changing a component. The agent reads it too.
 
 Built so far: `Button`, `Switch`, `Card`, `Input`, `Segmented`, `EmptyState`, `Badge`. Create the others from the tokens the first time a screen needs one, then reuse it.
 
-| Component            | Use for                     | Variants                                  |
-| -------------------- | --------------------------- | ----------------------------------------- |
-| `Button`             | any action                  | primary, secondary, ghost, danger; sm, md |
-| `Input`              | text, email, number, search | with label, helper, error                 |
-| `Select`             | single choice from a list   | native on mobile                          |
-| `Checkbox`, `Switch` | boolean state               | switch only for immediate effect          |
-| `Card`               | grouped content on a border | no shadow, no nesting                     |
-| `Dialog`             | blocking decision or form   | one primary action                        |
-| `Table`              | rows of records             | sortable header, empty and loading rows   |
-| `Toast`              | confirmation of an action   | auto-dismiss, one at a time               |
-| `EmptyState`         | zero data                   | heading, one line, one action             |
-| `Badge`              | LIVE tag, counts, labels    | live, count, neutral; never interactive   |
+| Component            | Use for                     | Variants                                             |
+| -------------------- | --------------------------- | ---------------------------------------------------- |
+| `Button`             | any action                  | primary, secondary, ghost, quiet, danger; sm, md, lg |
+| `Input`              | text, email, number, search | with label, helper, error                            |
+| `Select`             | single choice from a list   | native on mobile                                     |
+| `Checkbox`, `Switch` | boolean state               | switch only for immediate effect                     |
+| `Card`               | grouped content on a border | no shadow, no nesting                                |
+| `Dialog`             | blocking decision or form   | one primary action                                   |
+| `Table`              | rows of records             | sortable header, empty and loading rows              |
+| `Toast`              | confirmation of an action   | auto-dismiss, one at a time                          |
+| `EmptyState`         | zero data                   | heading, one line, one action                        |
+| `Badge`              | LIVE tag, counts, labels    | live, count, neutral; never interactive              |
 
 ## Naming
 
