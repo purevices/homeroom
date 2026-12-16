@@ -4,8 +4,7 @@ import PackageDescription
 let package = Package(
     name: "Homeroom",
     platforms: [
-        // macOS 12 is the oldest whose WebKit (through Safari updates) draws the dashboard.
-        .macOS(.v12)
+        .macOS(.v14)
     ],
     products: [
         .executable(name: "Homeroom", targets: ["Homeroom"])

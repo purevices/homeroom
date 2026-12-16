@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Build the native macOS edition and a drag-to-Applications DMG.
-# Run this on macOS 14 or later (the app itself runs on 12 or later) with Xcode Command Line Tools installed.
+# Run this on macOS 14 or later with Xcode Command Line Tools installed.
 #
 set -euo pipefail
 
@@ -9,13 +9,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MAC_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ROOT="$(cd "$MAC_DIR/.." && pwd)"
 
-VERSION="1.0.0"
+VERSION="2.3.0"
 BUILD_NUMBER="1"
 EDITION="automatic"
 ARCH="universal"
 OUTPUT_BASE="$ROOT/dist/releases"
 INCLUDE_LOCAL_CONFIG=0
 SKIP_DASHBOARD=0
+BUILD_FIXTURE=0
 BUILD_PKG=0
 SIGN_IDENTITY=""
 INSTALLER_IDENTITY=""
@@ -29,7 +30,7 @@ Usage:
   mac/scripts/build-macos.sh [options]
 
 Options:
-  --version VERSION          Marketing version (default: 1.0.0)
+  --version VERSION          Marketing version (default: 2.3.0)
   --build-number NUMBER      CFBundleVersion (default: 1)
   --manual                   Build the manual edition instead of automatic
   --arch arm64|x86_64|universal
@@ -39,6 +40,7 @@ Options:
   --include-meeting-links    Bundle meeting-links.local.json and calendar.local.json
                              from dist/ (otherwise they stay private)
   --skip-dashboard           Use the existing Homeroom/dist/desktop build
+  --with-test-fixture        Build FakeTeams beside the DMG, never inside it
   --sign IDENTITY            Developer ID Application identity for codesign
   --installer-sign IDENTITY  Developer ID Installer identity for productbuild
   --notarize-profile NAME    notarytool keychain profile; staples DMG/PKG
@@ -70,6 +72,7 @@ while [[ $# -gt 0 ]]; do
         --pkg) BUILD_PKG=1; shift ;;
         --include-meeting-links) INCLUDE_LOCAL_CONFIG=1; shift ;;
         --skip-dashboard) SKIP_DASHBOARD=1; shift ;;
+        --with-test-fixture) BUILD_FIXTURE=1; shift ;;
         --sign) SIGN_IDENTITY="$2"; shift 2 ;;
         --installer-sign) INSTALLER_IDENTITY="$2"; shift 2 ;;
         --notarize-profile) NOTARY_PROFILE="$2"; shift 2 ;;
@@ -159,6 +162,7 @@ fi
 
 HOST_ARCH="$(uname -m)"
 SLICES=()
+FIXTURES=()
 for slice in "${ARCHES[@]}"; do
     printf 'Compiling Homeroom for %s...\n' "$slice"
     SCRATCH="$WORK/swift-$slice"
@@ -177,6 +181,11 @@ for slice in "${ARCHES[@]}"; do
     [[ -x "$BIN_DIR/Homeroom" ]] || fail "Swift build did not produce $BIN_DIR/Homeroom"
     cp "$BIN_DIR/Homeroom" "$WORK/Homeroom-$slice"
     SLICES+=("$WORK/Homeroom-$slice")
+    if [[ "$BUILD_FIXTURE" -eq 1 ]]; then
+        swift build --package-path "$MAC_DIR" --scratch-path "$SCRATCH" \
+            -c release --arch "$slice" --product FakeTeams
+        FIXTURES+=("$BIN_DIR/FakeTeams")
+    fi
 done
 
 BINARY="$WORK/Homeroom"
@@ -186,6 +195,15 @@ else
     lipo -create -output "$BINARY" "${SLICES[@]}"
 fi
 chmod +x "$BINARY"
+lipo "$BINARY" -verify_arch "${ARCHES[@]}"
+if [[ "$BUILD_FIXTURE" -eq 1 ]]; then
+    FIXTURE="$OUTPUT_DIR/FakeTeams"
+    lipo -create "${FIXTURES[@]}" -output "$FIXTURE"
+    chmod +x "$FIXTURE"
+    codesign --force --sign - "$FIXTURE"
+    lipo "$FIXTURE" -verify_arch "${ARCHES[@]}"
+    lipo -archs "$FIXTURE"
+fi
 printf '\nBinary: '
 file "$BINARY"
 

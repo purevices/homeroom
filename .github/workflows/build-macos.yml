@@ -6,29 +6,34 @@ on:
       version:
         description: Marketing version
         required: true
-        default: 1.0.0
+        default: 2.3.0
       arch:
         description: Architecture
         required: true
         type: choice
-        options:
-          - universal
-          - arm64
-          - x86_64
+        options: [universal, arm64, x86_64]
         default: universal
+      quick:
+        description: Test on the build machine only
+        type: boolean
+        default: false
   push:
     tags:
       - "mac-v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-26' || 'macos-15-intel' }}
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -37,103 +42,51 @@ jobs:
         working-directory: Homeroom
         run: npm ci --no-audit --no-fund
 
-      - name: Stage private meeting links
-        id: links
-        shell: bash
-        env:
-          MEETING_LINKS_JSON: ${{ secrets.MEETING_LINKS_JSON }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          if [[ -n "${MEETING_LINKS_JSON:-}" ]]; then
-            printf '%s' "$MEETING_LINKS_JSON" > dist/meeting-links.local.json
-            echo "include=1" >> "$GITHUB_OUTPUT"
-            echo "Bundled private meeting links."
-          else
-            echo "include=0" >> "$GITHUB_OUTPUT"
-            echo "No MEETING_LINKS_JSON secret; building without seed links."
-          fi
-
       - name: Resolve build inputs
         id: meta
-        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          set -euo pipefail
-          version="${{ inputs.version }}"
-          arch="${{ inputs.arch }}"
-          if [[ -z "$version" ]]; then
-            if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-              version="${GITHUB_REF_NAME#mac-v}"
-            else
-              version="1.0.0"
-            fi
-          fi
-          [[ -n "$arch" ]] || arch="universal"
-          {
-            echo "version=$version"
-            echo "arch=$arch"
-          } >> "$GITHUB_OUTPUT"
+          version="${VERSION:-${GITHUB_REF_NAME#mac-v}}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -F "export const VERSION = \"$version\"" Homeroom/src/automatic/update.ts
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Build automatic DMG
-        shell: bash
+      - name: Build automatic DMG and matching test fixture
         env:
           VERSION: ${{ steps.meta.outputs.version }}
-          ARCH: ${{ steps.meta.outputs.arch }}
+          ARCH: ${{ inputs.arch || 'universal' }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          set -euo pipefail
-          args=(--version "$VERSION" --build-number "$BUILD_NUMBER" --arch "$ARCH")
-          if [[ "${{ steps.links.outputs.include }}" == "1" ]]; then
-            args+=(--include-meeting-links)
-          fi
-          bash mac/scripts/build-macos.sh "${args[@]}"
+          bash mac/scripts/build-macos.sh --version "$VERSION" --build-number "$BUILD_NUMBER" --arch "$ARCH" --with-test-fixture
 
-      - name: Build the stand-in for Teams
-        run: |
-          swift build --package-path mac --scratch-path /tmp/fake -c release --product FakeTeams --arch arm64 --arch x86_64
-          cp "$(find /tmp/fake -name FakeTeams -type f -perm +111 | head -1)" dist/releases/FakeTeams
-
-      - name: Upload installers
+      - name: Upload installer and test fixture
         uses: actions/upload-artifact@v4
         with:
           name: homeroom-macos-${{ steps.meta.outputs.version }}
-          path: |
-            dist/releases/**/*.dmg
-            dist/releases/**/*.sha256
-            dist/releases/FakeTeams
+          path: dist/releases/automatic-v${{ steps.meta.outputs.version }}/
           if-no-files-found: error
 
-  # The same DMG on an Intel Mac and on older and newer Apple silicon.
+      - name: Test the disk image on the build Mac
+        run: bash mac/scripts/test-dmg.sh dist/releases/automatic-v${{ steps.meta.outputs.version }}
+
   test:
     needs: build
+    if: ${{ !inputs.quick && (inputs.arch == 'universal' || !inputs.arch) }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15-intel, macos-26]
+        os: [macos-26-intel, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: mac/scripts
       - uses: actions/download-artifact@v4
         with:
+          name: homeroom-macos-${{ needs.build.outputs.version }}
           path: dl
-          merge-multiple: true
-      - name: Install, self-test, join and post in the stand-in
-        run: |
-          set -eu
-          hdiutil attach -nobrowse -mountpoint /tmp/dmg "$(find dl -name '*.dmg' | head -1)" >/dev/null
-          cp -R /tmp/dmg/Homeroom.app /Applications/
-          app=/Applications/Homeroom.app/Contents/MacOS/Homeroom
-          lipo -archs "$app"
-          "$app" --self-test
-          fake=$(find dl -name FakeTeams | head -1); chmod +x "$fake"
-          "$fake" & sleep 4
-          "$app" --teams-test $! || code=$?
-          screencapture -x fake.png || true
-          kill %1 || true
-          ("$app" & sleep 12; screencapture -x app.png || true; kill $! || true)
-          [[ "${code:-0}" == 0 ]]
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-${{ matrix.os }}
-          path: "*.png"
+      - name: Test the same disk image
+        run: bash mac/scripts/test-dmg.sh dl
