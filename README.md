@@ -2,7 +2,7 @@
 
 **Never miss a Teams class again.** Homeroom Orosa sits in your Windows tray, joins each Grade 9 Orosa class in Microsoft Teams on time, and posts a short attendance line in the meeting chat for you.
 
-**[Download for Windows](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Setup.msi)** · [all releases](https://github.com/purevices/homeroom/releases) Â· Windows 10 or 11, 64-bit Â· free
+**[Download for Windows](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Setup.msi)** · [all releases](https://github.com/purevices/homeroom/releases) · Windows 10 or 11, 64-bit · free
 
 ---
 
@@ -34,12 +34,12 @@ The powers respect Windows' "reduce motion" setting.
 
 ## Install
 
-1. Open the **[latest release](https://github.com/purevices/homeroom/releases/latest)** and download `Homeroom-Orosa-â€¦-windows-x64.msi`.
+1. Download **[Homeroom-Orosa-Setup.msi](https://github.com/purevices/homeroom/releases/latest/download/Homeroom-Orosa-Setup.msi)**.
 2. Run it. It installs for your account only, so it doesn't ask for an admin password.
 3. Windows may show **"Windows protected your PC"** because the installer isn't signed. Click **More info**, then **Run anyway**.
 4. Open **Homeroom Orosa** from the Start menu.
 
-When a new version is out, a green **Update** button appears at the top right: click it and Homeroom installs the update and opens again. You can also use **Check for updates** in Settings. Updating keeps your settings. To remove it, go to **Settings â†’ Apps â†’ Installed apps â†’ Homeroom Orosa â†’ Uninstall**.
+When a new version is out, a green **Update** button appears at the top right. Click it and Homeroom installs the update and opens again. You can also use **Check for updates** in Settings. Updating keeps your settings. To remove it, go to **Settings → Apps → Installed apps → Homeroom Orosa → Uninstall**.
 
 ### Before your first class
 
