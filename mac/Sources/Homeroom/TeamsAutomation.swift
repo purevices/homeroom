@@ -211,6 +211,20 @@ final class TeamsAutomation {
 
     // MARK: - Joining
 
+    /// The fixture begins on a neutral page so the real baseline-window
+    /// exclusion and open callbacks run exactly as they do with Teams.
+    func openFixture() -> Bool {
+        guard testPID != nil else { return false }
+        return wait(5) {
+            for window in self.windows() {
+                if let start = self.find(self.scan(window), ["start homeroom test"]) {
+                    return self.press(start)
+                }
+            }
+            return nil
+        } ?? false
+    }
+
     /// The same pre-join window may remain after an ignored press. Never adopt
     /// an unrelated window that was already waiting before this link opened.
     func join(again: Bool, cancel: CancelFlag, open: () -> Bool, fallback: () -> Void) -> JoinResult {

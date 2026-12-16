@@ -17,6 +17,10 @@ on:
         description: Test on the build machine only
         type: boolean
         default: false
+      release:
+        description: Sign with the project identity and include the Orosa links
+        type: boolean
+        default: false
   push:
     tags:
       - "mac-v*"
@@ -52,13 +56,33 @@ jobs:
           grep -F "export const VERSION = \"$version\"" Homeroom/src/automatic/update.ts
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: Prepare the release identity and configured class links
+        if: ${{ inputs.release || github.ref_type == 'tag' }}
+        env:
+          SIGNING_P12: ${{ secrets.HOMEROOM_MAC_P12 }}
+          P12_PASSWORD: ${{ secrets.HOMEROOM_MAC_P12_PASSWORD }}
+          MEETING_LINKS_JSON: ${{ secrets.MEETING_LINKS_JSON }}
+        run: bash mac/scripts/prepare-release.sh
+
       - name: Build automatic DMG and matching test fixture
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           ARCH: ${{ inputs.arch || 'universal' }}
           BUILD_NUMBER: ${{ github.run_number }}
+          RELEASE_BUILD: ${{ inputs.release || github.ref_type == 'tag' }}
         run: |
-          bash mac/scripts/build-macos.sh --version "$VERSION" --build-number "$BUILD_NUMBER" --arch "$ARCH" --with-test-fixture
+          args=(--version "$VERSION" --build-number "$BUILD_NUMBER" --arch "$ARCH" --with-test-fixture)
+          if [[ "$RELEASE_BUILD" == true ]]; then
+            args+=(--include-meeting-links --project-sign "$SIGNING_IDENTITY")
+          fi
+          bash mac/scripts/build-macos.sh "${args[@]}"
+
+      - name: Close the temporary signing keychain
+        if: ${{ always() && (inputs.release || github.ref_type == 'tag') }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/homeroom.keychain-db" ]]; then
+            security delete-keychain "$RUNNER_TEMP/homeroom.keychain-db"
+          fi
 
       - name: Upload installer and test fixture
         uses: actions/upload-artifact@v4

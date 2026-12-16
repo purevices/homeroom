@@ -86,9 +86,12 @@ fn checks(folder: &Path) -> Result<(), String> {
 
     let mut tracker = MeetingTracker::default();
     tracker.begin(at);
+    check(tracker.suppress_retry(Some(Phase::Connecting)), "wait for the initial observation after a press")?;
+    check(!tracker.suppress_retry(Some(Phase::NeedsAttention)), "ignored Join remains retryable")?;
     check(tracker.observe(None, at).is_none() && tracker.observe(None, at).is_none() && tracker.observe(None, at) == Some(Phase::NeedsAttention), "missing meeting observations")?;
     tracker.begin(at);
     check(tracker.observe(Some(Phase::Lobby), at) == Some(Phase::Lobby) && tracker.observe(Some(Phase::Ended), at) == Some(Phase::Ended), "lobby then meeting ended")?;
+    check(tracker.suppress_retry(Some(Phase::Ended)), "a confirmed lobby prevents a duplicate join")?;
     tracker.begin(at);
     check(tracker.observe(Some(Phase::Ended), at) == Some(Phase::NeedsAttention), "unconfirmed meeting ended")?;
     tracker.begin(at);
@@ -130,6 +133,7 @@ fn checks(folder: &Path) -> Result<(), String> {
     check(classify_status(false, false, false, false, false, true).is_none(), "Leave alone cannot confirm attendance")?;
     check(classify_status(false, false, false, true, false, true).is_none(), "partial meeting toolbar remains unconfirmed")?;
     check(classify_status(false, false, true, true, true, true) == Some(Phase::NeedsAttention), "pre-join takes precedence over toolbar")?;
+    check(classify_status(true, false, true, false, false, false) == Some(Phase::NeedsAttention), "pre-join takes precedence over stale lobby text")?;
     check(classify_status(true, false, false, true, true, true) == Some(Phase::Lobby), "direct lobby message overrides toolbar")?;
     check(classify_status(false, true, false, false, false, true) == Some(Phase::Lobby), "lobby label with limited controls")?;
     check(classify_status(false, true, false, true, true, true) == Some(Phase::InMeeting), "waiting label does not override a meeting toolbar")?;

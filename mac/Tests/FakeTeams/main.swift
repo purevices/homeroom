@@ -5,7 +5,7 @@ import WebKit
 let scenario = CommandLine.arguments.dropFirst().first ?? "lobby"
 let page = """
 <body>
-<div id="a">PRIVATE meeting and chat text</div>
+<div id="a"><button onclick="begin()">Start Homeroom test</button>PRIVATE meeting and chat text</div>
 <script>
 const scenario = '\(scenario)';
 const log = value => window.webkit.messageHandlers.fixture.postMessage(value);
@@ -63,10 +63,6 @@ let web = WKWebView(frame: .zero)
 web.configuration.userContentController.add(Events(), name: "fixture")
 window.contentView = web
 web.loadHTMLString(page, baseURL: nil)
-let token = DistributedNotificationCenter.default().addObserver(forName: .init("com.purevices.homeroom.fixture"),
-    object: String(ProcessInfo.processInfo.processIdentifier), queue: .main) { _ in
-        web.evaluateJavaScript("begin()")
-    }
 window.makeKeyAndOrderFront(nil)
 app.activate(ignoringOtherApps: true)
 app.run()

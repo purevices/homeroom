@@ -19,6 +19,7 @@ SKIP_DASHBOARD=0
 BUILD_FIXTURE=0
 BUILD_PKG=0
 SIGN_IDENTITY=""
+PROJECT_IDENTITY=""
 INSTALLER_IDENTITY=""
 NOTARY_PROFILE=""
 
@@ -42,6 +43,7 @@ Options:
   --skip-dashboard           Use the existing Homeroom/dist/desktop build
   --with-test-fixture        Build FakeTeams beside the DMG, never inside it
   --sign IDENTITY            Developer ID Application identity for codesign
+  --project-sign SHA1        Self-signed project identity (without notarization)
   --installer-sign IDENTITY  Developer ID Installer identity for productbuild
   --notarize-profile NAME    notarytool keychain profile; staples DMG/PKG
   --help                     Show this help
@@ -74,6 +76,7 @@ while [[ $# -gt 0 ]]; do
         --skip-dashboard) SKIP_DASHBOARD=1; shift ;;
         --with-test-fixture) BUILD_FIXTURE=1; shift ;;
         --sign) SIGN_IDENTITY="$2"; shift 2 ;;
+        --project-sign) PROJECT_IDENTITY="$2"; shift 2 ;;
         --installer-sign) INSTALLER_IDENTITY="$2"; shift 2 ;;
         --notarize-profile) NOTARY_PROFILE="$2"; shift 2 ;;
         --help|-h) usage; exit 0 ;;
@@ -111,6 +114,9 @@ fi
 
 if [[ -n "$NOTARY_PROFILE" && -z "$SIGN_IDENTITY" ]]; then
     fail "--notarize-profile requires --sign with a Developer ID Application identity"
+fi
+if [[ -n "$PROJECT_IDENTITY" && -n "$SIGN_IDENTITY" ]]; then
+    fail "choose one signing identity"
 fi
 if [[ -n "$INSTALLER_IDENTITY" && "$BUILD_PKG" -eq 0 ]]; then
     printf 'warning: --installer-sign has no effect without --pkg\n' >&2
@@ -266,13 +272,16 @@ else
         "$ARCH_LABEL" "$HOST_ARCH"
 fi
 
-if [[ -n "$SIGN_IDENTITY" ]]; then
+xattr -cr "$APP"
+if [[ -n "$PROJECT_IDENTITY" ]]; then
+    printf '\nSigning with the Homeroom project certificate...\n'
+    codesign --force --options runtime --timestamp=none --sign "$PROJECT_IDENTITY" "$APP"
+    codesign -d -r- "$APP" 2>&1 | grep -i "$PROJECT_IDENTITY"
+elif [[ -n "$SIGN_IDENTITY" ]]; then
     printf '\nSigning with %s...\n' "$SIGN_IDENTITY"
-    xattr -cr "$APP"
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
 else
     printf '\nAd-hoc signing (no Developer ID supplied)...\n'
-    xattr -cr "$APP"
     codesign --force --sign - "$APP"
 fi
 codesign --verify --deep --strict --verbose=2 "$APP"
@@ -364,5 +373,5 @@ if [[ "$PKG_CREATED" -eq 1 ]]; then
 fi
 printf '\nThe app uses ~/Library/Application Support/Classbell and ~/Library/Logs/Classbell.\n'
 if [[ -z "$SIGN_IDENTITY" ]]; then
-    printf 'The DMG is unsigned. Recipients can right-click the app and choose Open the first time.\n'
+    printf 'This app is not notarized by Apple. Check Privacy & Security on first launch.\n'
 fi

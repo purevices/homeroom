@@ -311,8 +311,22 @@ pub fn open_and_join(url: &str, cancel: &Cancel, observe: &Mutex<Option<MeetingW
     // A slow first scan must not skip the join: keep watching for the new pre-join window.
     let started = Instant::now();
     let mut tracked: Option<HWND> = None;
+    let mut pressed_at: Option<Instant> = None;
+    let mut presses = 0;
     while started.elapsed() < Duration::from_secs(60) {
         check(cancel)?;
+        if let Some(pressed) = pressed_at {
+            // Give Teams time to transition. Retry only on the same pre-join
+            // window, after checking both devices again on the new scan.
+            if pressed.elapsed() < Duration::from_secs(3) {
+                sleep(Duration::from_millis(200));
+                continue;
+            }
+            let target = *observe.lock().unwrap();
+            if presses >= 3 || target.and_then(|t| read_status_with(&uia, &t)) != Some(Phase::NeedsAttention) {
+                return Ok(JoinResult { window: target, requested: true });
+            }
+        }
         let screens = find_pre_join(&uia);
         let fresh = screens.into_iter().find(|screen| {
             !baseline.iter().any(|old| uia.same(old, &screen.join)) && tracked.map_or(true, |t| t == screen.hwnd)
@@ -323,7 +337,10 @@ pub fn open_and_join(url: &str, cancel: &Cancel, observe: &Mutex<Option<MeetingW
                 *observe.lock().unwrap() = Some(MeetingWindow::new(screen.hwnd));
             }
             match try_join_pre_join(&uia, &screen.window, &screen.join, cancel) {
-                Ok(true) => return Ok(JoinResult { window: *observe.lock().unwrap(), requested: true }),
+                Ok(true) => {
+                    pressed_at = Some(Instant::now());
+                    presses += 1;
+                }
                 Err(error) if is_cancelled(&error) => return Err(error),
                 _ => {}
             }
@@ -425,7 +442,7 @@ fn read_status_with(uia: &Uia, target: &MeetingWindow) -> Option<Phase> {
     classify_status(
         overlaps(&labels, LOBBY_MESSAGES),
         overlaps(&labels, LOBBY_LABELS),
-        overlaps(&actions, JOIN_LABELS),
+        overlaps(&labels, JOIN_LABELS),
         overlaps(&actions, ATTENDEE_ACTIONS),
         overlaps(&actions, MEETING_ACTIONS),
         overlaps(&actions, LEAVE_ACTIONS),

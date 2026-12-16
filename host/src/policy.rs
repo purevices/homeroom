@@ -60,6 +60,12 @@ pub struct MeetingTracker {
 }
 
 impl MeetingTracker {
+    /// Hold scheduled retries while the current press is being checked. Once a
+    /// lobby or a stable meeting has been seen, later read errors never rejoin it.
+    pub fn suppress_retry(&self, phase: Option<Phase>) -> bool {
+        self.tracked_presence || phase == Some(Phase::Connecting)
+    }
+
     pub fn reset(&mut self) {
         *self = MeetingTracker::default();
     }
@@ -146,12 +152,12 @@ pub fn classify_status(
     meeting_action: bool,
     leave: bool,
 ) -> Option<Phase> {
-    // Teams may show a Leave control during pre-join or while waiting in the lobby.
-    if lobby_message || (lobby_label && !(participants && meeting_action)) {
-        return Some(Phase::Lobby);
-    }
+    // A pre-join button still on screen overrides stale lobby or toolbar text.
     if pre_join {
         return Some(Phase::NeedsAttention);
+    }
+    if lobby_message || (lobby_label && !(participants && meeting_action)) {
+        return Some(Phase::Lobby);
     }
     if participants && meeting_action && leave {
         Some(Phase::InMeeting)

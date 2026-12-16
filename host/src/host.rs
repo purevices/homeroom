@@ -143,7 +143,9 @@ impl<N: Notify> Host<N> {
                     }
                 }
                 Some(url) => {
-                    if self.scheduler.should_attempt(&due, Utc::now(), self.prefs.opened.contains(&due.key())) {
+                    let tracking = self.meeting_period.as_ref().is_some_and(|p| p.key() == due.key())
+                        && self.tracker.suppress_retry(self.phase);
+                    if !tracking && self.scheduler.should_attempt(&due, Utc::now(), self.prefs.opened.contains(&due.key())) {
                         self.join(Some(due), url, true);
                     }
                 }
@@ -234,13 +236,6 @@ impl<N: Notify> Host<N> {
                     } else {
                         self.set_phase(Phase::Connecting);
                     }
-                    let now = clock();
-                    if let Some(period) = self.meeting_period.clone().filter(|p| p.start > NaiveDateTime::MIN && now < p.end) {
-                        if let Err(error) = self.store.record(&mut self.prefs, &period) {
-                            log::error("Save launch history", error);
-                            self.status("Couldn't save the class launch history.");
-                        }
-                    }
                     log::info(format!("Teams join requested for {label}."));
                 } else {
                     self.set_phase(Phase::NeedsAttention);
@@ -314,6 +309,16 @@ impl<N: Notify> Host<N> {
             self.meeting_window = None;
         }
         if let Some(next) = next {
+            // Invoke can succeed even if Teams ignores Join. Only the tracker
+            // can confirm a lobby or two consecutive in-meeting observations.
+            if matches!(next, Phase::Lobby | Phase::InMeeting) && self.phase != Some(next) {
+                if let Some(period) = self.meeting_period.as_ref().filter(|p| p.start > NaiveDateTime::MIN && clock() < p.end) {
+                    if let Err(error) = self.store.record(&mut self.prefs, period) {
+                        log::error("Save launch history", error);
+                        self.status("Couldn't save the class launch history.");
+                    }
+                }
+            }
             self.set_phase(next);
         }
     }

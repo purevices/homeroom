@@ -50,10 +50,7 @@ if let index = arguments.firstIndex(of: "--teams-test") {
     let teams = TeamsAutomation(testPID: pid)
     let cancel = CancelFlag()
     guard teams.readAccess() == true else { print("No Accessibility access to fixture"); exit(3) }
-    let joined = teams.join(again: false, cancel: cancel, open: {
-        DistributedNotificationCenter.default().post(name: .init("com.purevices.homeroom.fixture"), object: String(pid))
-        return true
-    }, fallback: { print(teams.diagnostic()) })
+    let joined = teams.join(again: false, cancel: cancel, open: teams.openFixture, fallback: { print(teams.diagnostic()) })
     guard case .confirmed(let initial) = joined else {
         print("Join not confirmed: \(joined)\n\(teams.diagnostic())")
         exit(1)
