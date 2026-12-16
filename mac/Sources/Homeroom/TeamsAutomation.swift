@@ -375,7 +375,7 @@ final class TeamsAutomation {
     private func type(_ message: String, in editor: AXUIElement, window: AXUIElement, cancel: CancelFlag) -> Bool {
         var pid: pid_t = 0
         guard AXUIElementGetPid(window, &pid) == .success else { return false }
-        NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateIgnoringOtherApps])
+        NSRunningApplication(processIdentifier: pid)?.activate(options: [])
         AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         let focused = { self.attribute(editor, kAXFocusedAttribute) as? Bool == true }
         guard wait(3, { () -> Bool? in

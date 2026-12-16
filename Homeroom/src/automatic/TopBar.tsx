@@ -56,7 +56,11 @@ export function TopBar({ desktop, page, onNavigate, isSideOpen, onToggleSide }: 
           <button
             type="button"
             className={styles.update}
-            title={`Homeroom ${update.version} is out. Update closes Homeroom for a moment and opens it again.`}
+            title={
+              desktop?.platform === "macos"
+                ? `Download Homeroom ${update.version} for Mac`
+                : `Homeroom ${update.version} is out. Update closes Homeroom for a moment and opens it again.`
+            }
             aria-label={updating ? `Updating to ${update.version}` : `Update to ${update.version}`}
             aria-busy={updating || undefined}
             disabled={updating || !desktop}
@@ -124,7 +128,7 @@ export function TopBar({ desktop, page, onNavigate, isSideOpen, onToggleSide }: 
           <button
             type="button"
             aria-label={desktop.platform === "macos" ? "Close to menu bar" : "Close to tray"}
-            title="Close to tray"
+            title={desktop.platform === "macos" ? "Close to menu bar" : "Close to tray"}
             onClick={() => sendDesktopRequest({ action: "closeWindow" })}
           >
             <X aria-hidden />

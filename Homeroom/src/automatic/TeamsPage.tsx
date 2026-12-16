@@ -190,8 +190,8 @@ export function TeamsPage({ desktop, joining, onJoin }: Props) {
               <li className={styles.fact}>
                 <Clock aria-hidden />
                 <span>
-                  <strong>At class time</strong>, or up to {catchUp} minutes late if your PC was
-                  asleep.
+                  <strong>At class time</strong>, or up to {catchUp} minutes late if your computer
+                  was asleep.
                 </span>
               </li>
               <li className={styles.fact}>
@@ -203,14 +203,14 @@ export function TeamsPage({ desktop, joining, onJoin }: Props) {
               <li className={styles.fact}>
                 <RotateCw aria-hidden />
                 <span>
-                  <strong>Tries again</strong> up to 4 times, 30 seconds apart, if Teams doesn't
+                  <strong>Up to 4 attempts</strong>, at least 30 seconds apart, if Teams doesn't
                   answer.
                 </span>
               </li>
               <li className={styles.fact}>
                 <MessageSquareText aria-hidden />
                 <span>
-                  <strong>Then the chat line</strong>, once Teams shows you're in the meeting.
+                  <strong>Optional chat</strong> starts once Teams shows you're in the meeting.
                 </span>
               </li>
               <li className={styles.fact}>
@@ -227,7 +227,7 @@ export function TeamsPage({ desktop, joining, onJoin }: Props) {
 
           <Card
             title="Practice run"
-            helper="Opens a meeting without touching your timetable or chat history."
+            helper="Joins a real meeting without posting in chat. Use a test meeting you control."
           >
             <form
               className={styles.row}
@@ -250,12 +250,12 @@ export function TeamsPage({ desktop, joining, onJoin }: Props) {
                 error={
                   practice && !isMeetingLink(practice) ? "Not a Teams meeting link" : undefined
                 }
-                helper={practiceSent ? "Opening Teams…" : undefined}
+                helper={practiceSent ? (desktop?.status ?? "Opening Teams…") : undefined}
               />
               <Button
                 type="submit"
                 variant="secondary"
-                isDisabled={!desktop || !isMeetingLink(practice)}
+                isDisabled={!desktop || desktop.joining || !isMeetingLink(practice)}
               >
                 Test
               </Button>

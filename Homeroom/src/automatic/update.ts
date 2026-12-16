@@ -10,7 +10,8 @@ export const VERSION = "2.3.0";
 const LATEST = "https://api.github.com/repos/purevices/homeroom/releases/latest";
 /** The Mac app downloads a disk image; Windows runs an installer. */
 export const isMac = /Mac/.test(navigator.userAgent);
-const INSTALLER = isMac ? ".dmg" : ".msi";
+const MAC_INSTALLER = "Homeroom-Orosa-Mac.dmg";
+const WINDOWS_INSTALLER = "Homeroom-Orosa-Setup.msi";
 /** Looked again this often while Homeroom runs, and when the window comes back after this long. */
 const EVERY_MS = 6 * 60 * 60_000;
 const STALE_MS = 60 * 60_000;
@@ -50,6 +51,16 @@ type Release = {
   assets?: { name?: string; browser_download_url?: string }[];
 };
 
+/** Use the universal Mac image or the per-user Windows installer for this edition. */
+export function releaseInstaller(release: Release, mac: boolean) {
+  const name = mac ? MAC_INSTALLER : WINDOWS_INSTALLER;
+  const file = release.assets?.find((asset) => asset.name === name);
+  const tag = release.tag_name;
+  if (!tag || !/^v?\d+\.\d+\.\d+$/.test(tag)) return;
+  const url = `https://github.com/purevices/homeroom/releases/download/${tag}/${name}`;
+  return file?.browser_download_url === url ? url : undefined;
+}
+
 /** Asks GitHub whether there is a newer Homeroom. Quietly: a failed check only shows in Settings. */
 export async function checkForUpdate() {
   if (update.state === "checking") return;
@@ -61,14 +72,15 @@ export async function checkForUpdate() {
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
     const release = (await response.json()) as Release;
     const version = (release.tag_name ?? "").replace(/^v/i, "");
-    const file = release.assets?.find((a) => a.name?.toLowerCase().endsWith(INSTALLER));
-    if (version && file?.browser_download_url && newer(version, VERSION))
+    const url = releaseInstaller(release, isMac);
+    if (version && url && newer(version, VERSION))
       set({
         state: "available",
         version,
-        url: file.browser_download_url,
+        url,
         notes: release.body ?? "",
       });
+    else if (!version || (newer(version, VERSION) && !url)) throw new Error("Missing installer");
     else set({ state: "current" });
   } catch {
     // Offline: keep showing an update already found.
@@ -101,7 +113,7 @@ export function useUpdateChecks() {
       set({
         state: "available",
         version: fake,
-        url: `https://github.com/purevices/homeroom/releases/download/v${fake}/Homeroom-Orosa-${fake}-windows-x64.msi`,
+        url: `https://github.com/purevices/homeroom/releases/download/v${fake}/${isMac ? MAC_INSTALLER : WINDOWS_INSTALLER}`,
         notes: "",
       });
       return undefined;

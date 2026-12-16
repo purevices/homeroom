@@ -39,7 +39,11 @@ export function SettingsPage({ desktop, theme, onTheme }: Props) {
               />
               <Switch
                 label={desktop?.platform === "macos" ? "Start at login" : "Start with Windows"}
-                helper="Run quietly in the tray after you sign in."
+                helper={
+                  isMac
+                    ? "Keep Homeroom in the menu bar after you sign in."
+                    : "Run quietly in the tray after you sign in."
+                }
                 isChecked={desktop?.startup ?? false}
                 isDisabled={disabled}
                 onChange={(enabled) => sendDesktopRequest({ action: "setStartup", enabled })}
@@ -58,12 +62,12 @@ export function SettingsPage({ desktop, theme, onTheme }: Props) {
             <div className={styles.about}>
               <span>Homeroom Orosa {VERSION}</span>
               <span>Grade 9 Orosa · Qatar time (UTC+3)</span>
-              <span>Closing the window keeps it running in the tray.</span>
+              <span>Closing the window keeps it running in the {isMac ? "menu bar" : "tray"}.</span>
             </div>
             <div className={styles.update}>
               <p className={styles.updateText} role="status">
                 {update.state === "available"
-                  ? `Homeroom ${update.version} is out. ${isMac ? "Updating downloads it. Open it and drag Homeroom to Applications." : "Updating closes Homeroom for a moment and opens it again."}`
+                  ? `Homeroom ${update.version} is out. ${isMac ? "Download it, quit Homeroom, then drag the new copy to Applications." : "Updating closes Homeroom for a moment and opens it again."}`
                   : update.state === "current"
                     ? "You have the latest version."
                     : update.state === "checking"
