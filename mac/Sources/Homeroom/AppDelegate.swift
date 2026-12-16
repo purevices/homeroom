@@ -516,7 +516,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
             "chatSamples": chatSamples,
             "linkHints": preferences.Links.compactMapValues { TeamsLink.valid($0) ? TeamsLink.hint($0) : nil },
             "catchUpMinutes": preferences.CatchUpMinutes,
-            "linkResult": linkResult ?? NSNull(),
+            "linkResult": linkResult as Any? ?? NSNull(),
             "chatMode": preferences.chatMode.rawValue,
             "chatMessage": preferences.ChatMessage,
             "subjectMessages": preferences.SubjectMessages,
@@ -533,7 +533,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Dashbo
                 state["status"] = NSNull()
             }
         } else {
-            state["status"] = phase != nil ? statusText : TeamsAutomation.trusted() ? NSNull() : accessMessage
+            if phase != nil {
+                state["status"] = statusText
+            } else {
+                state["status"] = TeamsAutomation.trusted() ? NSNull() as Any : accessMessage
+            }
         }
         state["settingsErrorScope"] = settingsError == nil ? "general" : settingsErrorScope
         if let settingsError {
