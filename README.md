@@ -133,7 +133,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-rust.ps1
 This makes `dist\Homeroom Automatic (Rust)\Homeroom.exe` and runs its self-test. For the installer, put WiX 3.14 in `dist\homeroom-build\wix3141` and run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.4.0 -AppFolder 'dist/Homeroom Automatic (Rust)'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.5.0 -AppFolder 'dist/Homeroom Automatic (Rust)'
 ```
 
 **Mac:** see [mac/README.md](mac/README.md).
@@ -151,5 +151,7 @@ The Windows app is Rust (`host/src/`), the Mac app is Swift (`mac/`), and both s
 [purevices](https://github.com/purevices) created Homeroom for Grade 9 Orosa.
 
 [OpenAI Codex](https://openai.com/codex/) contributed sound design, implementation and tests.
+
+The sounds are real recordings shared on Freesound: [sound credits](Homeroom/src/automatic/audio/CREDITS.md).
 
 </div>
