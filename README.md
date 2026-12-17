@@ -76,6 +76,8 @@ There are ten animated themes: Rain, Fire, Snow, Aurora, Fireflies, Sakura, Ocea
 
 With a power on: **right-click** for its special shot, **G** to awaken it, **H** to see every control, and **Esc** to turn it off.
 
+Each power has its own sound. Hold to hear it build, then release when the ring fills. Use the speaker in the top bar to mute everything. In **Settings → Sound**, adjust **Interface** and **Powers** separately or click **Preview sounds** to hear each power in turn.
+
 ## Help
 
 **It didn't join my class.** Check that your computer was on and unlocked, that the class has a link on the **Teams** page, and that **Auto-join** is on. On a Mac, check the Teams permission. It can still join up to 15 minutes after class starts.
@@ -131,7 +133,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-rust.ps1
 This makes `dist\Homeroom Automatic (Rust)\Homeroom.exe` and runs its self-test. For the installer, put WiX 3.14 in `dist\homeroom-build\wix3141` and run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.3.0 -AppFolder 'dist/Homeroom Automatic (Rust)'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.4.0 -AppFolder 'dist/Homeroom Automatic (Rust)'
 ```
 
 **Mac:** see [mac/README.md](mac/README.md).
@@ -144,6 +146,10 @@ The Windows app is Rust (`host/src/`), the Mac app is Swift (`mac/`), and both s
 
 <div align="center">
 
-Made for Grade 9 Orosa by [purevices](https://github.com/purevices)
+## Contributors
+
+[purevices](https://github.com/purevices) created Homeroom for Grade 9 Orosa.
+
+[OpenAI Codex](https://openai.com/codex/) contributed sound design, implementation and tests.
 
 </div>
