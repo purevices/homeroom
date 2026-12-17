@@ -133,7 +133,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-rust.ps1
 This makes `dist\Homeroom Automatic (Rust)\Homeroom.exe` and runs its self-test. For the installer, put WiX 3.14 in `dist\homeroom-build\wix3141` and run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.5.0 -AppFolder 'dist/Homeroom Automatic (Rust)'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-homeroom-automatic-msi.ps1 -Version 2.5.1 -AppFolder 'dist/Homeroom Automatic (Rust)'
 ```
 
 **Mac:** see [mac/README.md](mac/README.md).

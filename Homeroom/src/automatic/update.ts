@@ -5,7 +5,7 @@ import { sendDesktopRequest } from "../components/classbell/desktop";
 // and has an installer, the top bar shows a green Update button; clicking it has the host download
 // the MSI, run it and reopen Homeroom (host/src/update.rs).
 
-export const VERSION = "2.5.0";
+export const VERSION = "2.5.1";
 
 const LATEST = "https://api.github.com/repos/purevices/homeroom/releases/latest";
 /** The Mac app downloads a disk image; Windows runs an installer. */
