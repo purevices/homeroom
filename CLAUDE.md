@@ -1,8 +1,10 @@
 # Homeroom
 
-Homeroom is a Windows tray app for Grade 9 Orosa students that joins each Teams class on time and posts a short attendance line in the meeting chat.
+@AGENTS.md
 
-Two editions share this repo. The **automatic** edition (Teams joining and chat) is the one we work on: its dashboard is `Homeroom/src/automatic/`. The **manual** (class) edition still uses `Homeroom/src/components/classbell/`; leave it alone unless asked.
+The rest of this file is the dashboard design guide.
+
+Two dashboard editions share this repo. The **automatic** edition (Teams joining and chat) is the one we work on: its dashboard is `Homeroom/src/automatic/`. The **manual** (class) edition still uses `Homeroom/src/components/classbell/`; leave it alone unless asked.
 
 ## Stack
 
@@ -10,7 +12,6 @@ Two editions share this repo. The **automatic** edition (Teams joining and chat)
 - Styling: CSS modules. Tokens live in `Homeroom/src/styles/tokens.css`. After adding or renaming a class, run `node Homeroom/dev/css-types.mjs` so TypeScript knows it.
 - Components live in `Homeroom/src/components/hr/`, one per file, PascalCase. Conventions are in `Homeroom/src/components/hr/README.md`.
 - Icons: lucide-react. Do not add an icon library.
-- No new dependencies without asking.
 
 ## Design system
 
@@ -24,7 +25,6 @@ Use these tokens. Never use raw hex or arbitrary values. If a value is not in `H
 - Motion: springs. Presses, toggles and panels use `--spring` / `--spring-smooth` over `--duration-spring`, and presses scale with `--press`.
 - Shadows: one subtle shadow for floating elements only. Cards sit on borders, not shadows.
 - Existing components to reuse instead of reinventing: Button, Switch, Card, Input, Segmented, EmptyState. Need a variant? Extend the component; do not create a parallel one.
-- First build in a new project: `components/` may hold only its README. That is expected. Create the basic components the screen needs (the list in `components/README.md`) from the tokens, tell me which ones you created, and reuse them from then on.
 
 ## References before design
 
@@ -79,7 +79,7 @@ My starter defaults, written to stop the looks AI falls back on. If your brand d
 
 ## Definition of done
 
-- Uses only tokens, and components from `components/`.
+- Uses only tokens, and components from `Homeroom/src/components/hr/`.
 - Passes the Avoid list.
 - Fits the 1240 × 940 window; `--verify-desktop` passes.
 - All states present.
