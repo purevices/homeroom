@@ -73,13 +73,28 @@ export function useDesktopState() {
     const view = webView();
     if (!view) return;
 
-    const update = (event: MessageEvent<DesktopState>) => setState(event.data);
+    let previous: string | undefined;
+    const update = (event: MessageEvent<DesktopState>) => {
+      const json = JSON.stringify(event.data);
+      if (json === previous) return;
+      previous = json;
+      setState(event.data);
+    };
     view.addEventListener("message", update);
     const refresh = () => view.postMessage({ action: "state" });
-    refresh();
-    const interval = window.setInterval(refresh, 1000);
+    let interval: number | undefined;
+    const onVisibility = () => {
+      window.clearInterval(interval);
+      if (document.visibilityState === "hidden") return;
+      refresh();
+      // Both hosts push changes. Poll only to recover a missed update.
+      interval = window.setInterval(refresh, 5000);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    onVisibility();
     return () => {
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
       view.removeEventListener("message", update);
     };
   }, []);

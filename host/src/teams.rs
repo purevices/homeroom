@@ -10,7 +10,7 @@ use crate::prefs::ChatMode;
 use std::collections::HashSet;
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use windows::core::{Error, Interface, Result, BOOL, BSTR, HRESULT};
@@ -416,37 +416,86 @@ fn no_audio(uia: &Uia, window: &IUIAutomationElement) -> bool {
 
 // ---- Status ----
 
-pub fn read_status(target: &MeetingWindow) -> Option<Phase> {
-    let uia = Uia::new().ok()?;
-    read_status_with(&uia, target)
+/// Keep COM and the search criteria on this thread. Only the window and generation cross
+/// apartments. Dropping the sender lets the worker exit when its current scan returns.
+pub fn status_worker(report: impl Fn(u64, Option<Phase>) + Send + 'static) -> mpsc::Sender<(u64, MeetingWindow)> {
+    let (sender, requests) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut uia = None;
+        let mut query = None;
+        for (generation, target) in requests {
+            if uia.is_none() {
+                uia = Uia::new().ok();
+            }
+            let phase = uia.as_ref().and_then(|uia| {
+                if query.is_none() {
+                    query = StatusQuery::new(uia).ok();
+                }
+                query.as_ref()?.read(uia, &target)
+            });
+            report(generation, phase);
+        }
+    });
+    sender
 }
 
 fn read_status_with(uia: &Uia, target: &MeetingWindow) -> Option<Phase> {
-    if !target.exists() {
-        return Some(Phase::Ended);
-    }
-    let window = uia.window(target).ok()?;
-    let all: Vec<&str> = [LOBBY_MESSAGES, LOBBY_LABELS, JOIN_LABELS, ATTENDEE_ACTIONS, MEETING_ACTIONS, LEAVE_ACTIONS].concat();
-    let mut labels = HashSet::new();
-    let mut actions = HashSet::new();
-    for item in uia.matches(&window, &all).ok()? {
-        if offscreen(&item) {
-            continue;
+    StatusQuery::new(uia).ok()?.read(uia, target)
+}
+
+struct StatusQuery {
+    condition: IUIAutomationCondition,
+    cache: IUIAutomationCacheRequest,
+}
+
+impl StatusQuery {
+    fn new(uia: &Uia) -> Result<Self> {
+        let all = [LOBBY_MESSAGES, LOBBY_LABELS, JOIN_LABELS, ATTENDEE_ACTIONS, MEETING_ACTIONS, LEAVE_ACTIONS].concat();
+        let condition = uia.names(&all)?;
+        let cache = unsafe { uia.automation.CreateCacheRequest()? };
+        unsafe {
+            cache.SetTreeScope(TreeScope_Element)?;
+            cache.SetAutomationElementMode(AutomationElementMode_None)?;
+            for id in [UIA_IsOffscreenPropertyId, UIA_NamePropertyId, UIA_IsEnabledPropertyId, UIA_ControlTypePropertyId] {
+                cache.AddProperty(id)?;
+            }
         }
-        let label = name(&item).to_lowercase();
-        if is_enabled(&item) && control_type(&item) == UIA_ButtonControlTypeId {
-            actions.insert(label.clone());
-        }
-        labels.insert(label);
+        Ok(Self { condition, cache })
     }
-    classify_status(
-        overlaps(&labels, LOBBY_MESSAGES),
-        overlaps(&labels, LOBBY_LABELS),
-        overlaps(&labels, JOIN_LABELS),
-        overlaps(&actions, ATTENDEE_ACTIONS),
-        overlaps(&actions, MEETING_ACTIONS),
-        overlaps(&actions, LEAVE_ACTIONS),
-    )
+
+    fn read(&self, uia: &Uia, target: &MeetingWindow) -> Option<Phase> {
+        if !target.exists() {
+            return Some(Phase::Ended);
+        }
+        let window = uia.window(target).ok()?;
+        // Each search captures a fresh snapshot. No live property reads per match.
+        let found = unsafe { window.FindAllBuildCache(TreeScope_Descendants, &self.condition, &self.cache) }.ok()?;
+        let count = unsafe { found.Length() }.ok()?;
+        let mut labels = HashSet::new();
+        let mut actions = HashSet::new();
+        for i in 0..count {
+            let Ok(item) = (unsafe { found.GetElement(i) }) else { continue };
+            if unsafe { item.CachedIsOffscreen() }.map(|v| v.as_bool()).unwrap_or(true) {
+                continue;
+            }
+            let Ok(name) = (unsafe { item.CachedName() }) else { continue };
+            let label = name.to_string().to_lowercase();
+            if unsafe { item.CachedIsEnabled() }.is_ok_and(|v| v.as_bool())
+                && unsafe { item.CachedControlType() }.ok() == Some(UIA_ButtonControlTypeId)
+            {
+                actions.insert(label.clone());
+            }
+            labels.insert(label);
+        }
+        classify_status(
+            overlaps(&labels, LOBBY_MESSAGES),
+            overlaps(&labels, LOBBY_LABELS),
+            overlaps(&labels, JOIN_LABELS),
+            overlaps(&actions, ATTENDEE_ACTIONS),
+            overlaps(&actions, MEETING_ACTIONS),
+            overlaps(&actions, LEAVE_ACTIONS),
+        )
+    }
 }
 
 // ---- Meeting chat ----
@@ -727,4 +776,25 @@ fn wait_for_submission(uia: &Uia, window: &IUIAutomationElement, message: &str, 
         sleep(Duration::from_millis(250));
     }
     ChatResult::Unconfirmed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_worker_reuses_thread_and_reports_closed_windows() {
+        let (results, replies) = mpsc::channel();
+        let worker = status_worker(move |generation, phase| {
+            results.send((generation, phase, std::thread::current().id())).unwrap();
+        });
+        let closed = MeetingWindow { hwnd: 0, pid: 0 };
+        let mut thread_id = None;
+        for generation in [1, 2] {
+            worker.send((generation, closed)).unwrap();
+            let (id, phase, thread) = replies.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!((id, phase), (generation, Some(Phase::Ended)));
+            assert_eq!(*thread_id.get_or_insert(thread), thread);
+        }
+    }
 }

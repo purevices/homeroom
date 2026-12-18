@@ -95,6 +95,7 @@ pub struct Dashboard {
     webview: WebView,
     _context: WebContext,
     is_ready: bool,
+    last_state: String,
     show_at: Option<Instant>,
     normal: Option<Geometry>,
     verification: Option<(PathBuf, Verify)>,
@@ -177,6 +178,7 @@ impl Dashboard {
             webview,
             _context: context,
             is_ready: false,
+            last_state: String::new(),
             show_at: None,
             normal,
             verification: verification.map(|file| (file, Verify::Waiting)),
@@ -265,9 +267,15 @@ impl Dashboard {
         }
     }
 
-    pub fn push_state<N: Notify>(&self, host: &mut Host<N>) {
-        let state = host.dashboard_state();
-        let _ = self.webview.evaluate_script(&format!("window.__homeroom && window.__homeroom({state})"));
+    pub fn push_state<N: Notify>(&mut self, host: &mut Host<N>, force: bool) {
+        let state = host.dashboard_state().to_string();
+        if !force && state == self.last_state {
+            return;
+        }
+        let script = format!("window.__homeroom && window.__homeroom({state})");
+        if self.webview.evaluate_script(&script).is_ok() {
+            self.last_state = state;
+        }
     }
 
     pub fn tick(&mut self) {

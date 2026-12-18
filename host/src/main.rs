@@ -60,32 +60,43 @@ struct TrayMenu {
     status: MenuItem,
     pause: MenuItem,
     startup: CheckMenuItem,
-    subjects: Vec<(String, MenuItem)>,
+    subjects: Vec<(&'static str, MenuItem, bool)>,
     practice: MenuItem,
     teams: MenuItem,
     browser: MenuItem,
     exit: MenuItem,
+    auto_join: bool,
+    status_text: Option<String>,
+    has_meeting: bool,
+    tooltip: String,
 }
 
 impl TrayMenu {
-    fn build(prefs: &Preferences) -> (Menu, TrayMenu) {
+    fn build(prefs: &Preferences, startup_enabled: bool) -> (Menu, TrayMenu) {
         let menu = Menu::new();
         let items = TrayMenu {
             open: MenuItem::new("Open Homeroom", true, None),
             status: MenuItem::new("No active meeting", false, None),
             pause: MenuItem::new("Pause auto-join", true, None),
-            startup: CheckMenuItem::new("Start with Windows", true, paths::startup_enabled(), None),
+            startup: CheckMenuItem::new("Start with Windows", true, startup_enabled, None),
             subjects: schedule::SUBJECTS
-                .iter()
-                .map(|s| (s.to_string(), MenuItem::new(*s, prefs.link_for(s).is_some(), None)))
+                .into_iter()
+                .map(|subject| {
+                    let linked = prefs.link_for(subject).is_some();
+                    (subject, MenuItem::new(subject, linked, None), linked)
+                })
                 .collect(),
             practice: MenuItem::new("Test Teams link from clipboard", true, None),
             teams: MenuItem::new("Open Teams", false, None),
             browser: MenuItem::new("Open meeting in browser", false, None),
             exit: MenuItem::new("Exit Homeroom", true, None),
+            auto_join: true,
+            status_text: None,
+            has_meeting: false,
+            tooltip: paths::APP_NAME.into(),
         };
         let join = Submenu::new("Join a class", true);
-        for (_, item) in &items.subjects {
+        for (_, item, _) in &items.subjects {
             let _ = join.append(item);
         }
         let _ = menu.append_items(&[
@@ -103,17 +114,34 @@ impl TrayMenu {
         (menu, items)
     }
 
-    fn refresh<N: Notify>(&self, tray: &TrayIcon, host: &Host<N>) {
+    fn refresh<N: Notify>(&mut self, tray: &TrayIcon, host: &Host<N>) {
         let auto = host.prefs.auto_join;
-        self.pause.set_text(if auto { "Pause auto-join" } else { "Resume auto-join" });
-        self.status.set_text(host.status_text().unwrap_or_else(|| "No active meeting".into()));
-        self.teams.set_enabled(host.has_meeting());
-        self.browser.set_enabled(host.has_meeting());
-        for (subject, item) in &self.subjects {
-            item.set_enabled(host.prefs.link_for(subject).is_some());
+        if self.auto_join != auto {
+            self.pause.set_text(if auto { "Pause auto-join" } else { "Resume auto-join" });
+            self.auto_join = auto;
+        }
+        let status = host.status_text();
+        if self.status_text != status {
+            self.status.set_text(status.as_deref().unwrap_or("No active meeting"));
+            self.status_text = status;
+        }
+        let has_meeting = host.has_meeting();
+        if self.has_meeting != has_meeting {
+            self.teams.set_enabled(has_meeting);
+            self.browser.set_enabled(has_meeting);
+            self.has_meeting = has_meeting;
+        }
+        for (subject, item, linked) in &mut self.subjects {
+            let enabled = host.prefs.link_for(subject).is_some();
+            if *linked != enabled {
+                item.set_enabled(enabled);
+                *linked = enabled;
+            }
         }
         let tip = format!("{} · {}", paths::APP_NAME, if auto { "Auto-join on" } else { "Auto-join paused" });
-        let _ = tray.set_tooltip(Some(tip));
+        if self.tooltip != tip && tray.set_tooltip(Some(&tip)).is_ok() {
+            self.tooltip = tip;
+        }
     }
 }
 
@@ -199,7 +227,7 @@ fn main() {
         window.request_show();
     }
 
-    let (menu, items) = TrayMenu::build(&host.prefs);
+    let (menu, mut items) = TrayMenu::build(&host.prefs, host.startup_enabled);
     let mut tray: Option<TrayIcon> = None;
     let mut last_tick = Instant::now() - Duration::from_secs(1);
 
@@ -230,7 +258,7 @@ fn main() {
                     host.set_auto_join(enabled);
                 } else if id == items.startup.id() {
                     host.set_startup(items.startup.is_checked());
-                    items.startup.set_checked(paths::startup_enabled());
+                    items.startup.set_checked(host.startup_enabled);
                 } else if id == items.practice.id() {
                     match paths::clipboard_text() {
                         Some(text) => host.practice(&text),
@@ -246,10 +274,10 @@ fn main() {
                     tray = None;
                     *control_flow = ControlFlow::Exit;
                     return;
-                } else if let Some((subject, _)) = items.subjects.iter().find(|(_, item)| id == item.id()) {
+                } else if let Some((subject, _, _)) = items.subjects.iter().find(|(_, item, _)| id == item.id()) {
                     host.join_subject(subject);
                 }
-                window.push_state(&mut host);
+                window.push_state(&mut host, false);
             }
             Event::UserEvent(UserEvent::Ipc(body)) => {
                 let Ok(request) = serde_json::from_str::<Request>(&body) else { return };
@@ -263,7 +291,7 @@ fn main() {
                     "setAutoJoin" => host.set_auto_join(request.enabled),
                     "setStartup" => {
                         host.set_startup(request.enabled);
-                        items.startup.set_checked(paths::startup_enabled());
+                        items.startup.set_checked(host.startup_enabled);
                     }
                     "saveChat" => host.save_chat(
                         request.mode.as_deref().unwrap_or_default(),
@@ -285,7 +313,8 @@ fn main() {
                     "installUpdate" => host.install_update(request.value.as_deref().unwrap_or_default()),
                     _ => {}
                 }
-                window.push_state(&mut host);
+                // Always reply to the page, including its first request after a reload.
+                window.push_state(&mut host, true);
             }
             Event::UserEvent(UserEvent::Job(job)) => {
                 host.job(job);
@@ -297,7 +326,7 @@ fn main() {
                     *control_flow = ControlFlow::Exit;
                     return;
                 }
-                window.push_state(&mut host);
+                window.push_state(&mut host, false);
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => window.hide(),
             Event::WindowEvent { event: WindowEvent::Moved(_) | WindowEvent::Resized(_), .. } => window.note_geometry(),
@@ -313,6 +342,7 @@ fn main() {
             last_tick = Instant::now();
             if !window.verifying() {
                 host.tick();
+                window.push_state(&mut host, false);
             }
             window.tick();
             if let Some(tray) = &tray {

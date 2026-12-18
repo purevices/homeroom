@@ -11,7 +11,7 @@ use crate::{generator, log};
 use chrono::{DateTime, Duration, NaiveDateTime, Utc};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 
 /// Results coming back from worker threads.
 pub enum Job {
@@ -42,6 +42,7 @@ pub struct Host<N: Notify> {
     notify: N,
     store: Store,
     pub prefs: Preferences,
+    pub startup_enabled: bool,
     settings_available: bool,
     scheduler: JoinScheduler,
     tracker: MeetingTracker,
@@ -52,6 +53,7 @@ pub struct Host<N: Notify> {
     meeting_period: Option<Period>,
     phase: Option<Phase>,
     meeting_window: Option<MeetingWindow>,
+    scan_worker: Option<mpsc::Sender<(u64, MeetingWindow)>>,
     scan_started: Option<DateTime<Utc>>,
     scan_after: DateTime<Utc>,
     scan_generation: u64,
@@ -87,6 +89,7 @@ impl<N: Notify> Host<N> {
             notify,
             store,
             prefs,
+            startup_enabled: paths::startup_enabled(),
             settings_available,
             scheduler: JoinScheduler::default(),
             tracker: MeetingTracker::default(),
@@ -97,6 +100,7 @@ impl<N: Notify> Host<N> {
             meeting_period: None,
             phase: None,
             meeting_window: None,
+            scan_worker: None,
             scan_started: None,
             scan_after: DateTime::<Utc>::MIN_UTC,
             scan_generation: 0,
@@ -251,7 +255,10 @@ impl<N: Notify> Host<N> {
         self.phase = None;
         self.meeting_period = None;
         self.meeting_window = None;
-        self.scan_started = None;
+        if self.scan_started.take().is_some() {
+            // A new meeting must never queue behind an old, possibly stuck scan.
+            self.scan_worker = None;
+        }
         self.scan_generation += 1;
         self.scan_timed_out = false;
         self.tracker.reset();
@@ -273,11 +280,16 @@ impl<N: Notify> Host<N> {
                 self.scan_timed_out = false;
                 self.scan_generation += 1;
                 let generation = self.scan_generation;
-                let notify = self.notify.clone();
-                std::thread::spawn(move || {
-                    let phase = teams::read_status(&target);
-                    notify.job(Job::Scanned { generation, phase });
+                let worker = self.scan_worker.get_or_insert_with(|| {
+                    let notify = self.notify.clone();
+                    teams::status_worker(move |generation, phase| {
+                        notify.job(Job::Scanned { generation, phase });
+                    })
                 });
+                if worker.send((generation, target)).is_err() {
+                    self.scan_worker = None;
+                    self.scanned(generation, None);
+                }
             }
             Some(started) => {
                 if !self.scan_timed_out && policy::scan_timed_out(now, started) {
@@ -286,6 +298,8 @@ impl<N: Notify> Host<N> {
                     self.set_phase(Phase::NeedsAttention);
                 }
                 if policy::scan_abandoned(now, started) {
+                    // Disconnect without waiting for COM. Ignore any late result by generation.
+                    self.scan_worker = None;
                     self.scan_generation += 1;
                     self.scan_started = None;
                     self.scan_timed_out = false;
@@ -297,14 +311,19 @@ impl<N: Notify> Host<N> {
     }
 
     fn scanned(&mut self, generation: u64, seen: Option<Phase>) {
-        if generation != self.scan_generation || self.scan_started.is_none() {
+        if generation != self.scan_generation {
             return;
         }
+        let Some(started) = self.scan_started.take() else { return };
         let now = Utc::now();
-        self.scan_started = None;
         self.scan_timed_out = false;
-        self.scan_after = now + Duration::seconds(1);
         let next = self.tracker.observe(seen, now);
+        // Only a confirmed meeting slows down. Count from dispatch to avoid an extra tick.
+        self.scan_after = if next == Some(Phase::InMeeting) {
+            started + Duration::seconds(5)
+        } else {
+            now + Duration::seconds(1)
+        };
         if seen == Some(Phase::Ended) {
             self.meeting_window = None;
         }
@@ -507,7 +526,10 @@ impl<N: Notify> Host<N> {
     }
 
     pub fn set_startup(&mut self, enabled: bool) {
-        match paths::set_startup(enabled) {
+        let result = paths::set_startup(enabled);
+        // Read back the effective setting, including a possible legacy Classbell entry.
+        self.startup_enabled = paths::startup_enabled();
+        match result {
             Ok(()) => {
                 self.settings_error = None;
                 log::info(format!("Startup setting changed to {enabled}."));
@@ -664,7 +686,7 @@ impl<N: Notify> Host<N> {
             "platform": "windows",
             "nativeFrame": true,
             "autoJoin": self.prefs.auto_join,
-            "startup": paths::startup_enabled(),
+            "startup": self.startup_enabled,
             "chatAvailable": true,
             "chatMode": self.prefs.chat_mode().name(),
             "chatMessage": self.prefs.chat_message(),
