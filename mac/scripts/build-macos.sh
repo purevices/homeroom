@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MAC_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ROOT="$(cd "$MAC_DIR/.." && pwd)"
 
-VERSION="2.6.0"
+VERSION="2.7.0"
 BUILD_NUMBER="1"
 EDITION="automatic"
 ARCH="universal"
@@ -31,7 +31,7 @@ Usage:
   mac/scripts/build-macos.sh [options]
 
 Options:
-  --version VERSION          Marketing version (default: 2.6.0)
+  --version VERSION          Marketing version (default: 2.7.0)
   --build-number NUMBER      CFBundleVersion (default: 1)
   --manual                   Build the manual edition instead of automatic
   --arch arm64|x86_64|universal

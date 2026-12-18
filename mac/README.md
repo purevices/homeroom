@@ -8,7 +8,7 @@ Use Xcode 15 or newer and Node.js on a Mac. From the repository root run
 
 ```sh
 (cd Homeroom && npm ci)
-bash mac/scripts/build-macos.sh --version 2.6.0 --with-test-fixture
+bash mac/scripts/build-macos.sh --version 2.7.0 --with-test-fixture
 ```
 
 The default build is ad hoc and leaves out local links. Add `--include-meeting-links` to include the configuration from `dist/`. Anyone with the resulting image can read it. For Apple distribution use `--sign` and `--notarize-profile` with your Developer ID.
